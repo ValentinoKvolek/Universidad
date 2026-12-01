@@ -1,0 +1,480 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { register } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  PRACTICE_CHALLENGES,
+  getChallengeById,
+  evaluateChallenge
+} from '../src/data/practiceChallenges.js';
+
+const esbuildUrl = import.meta.resolve('esbuild');
+const jsxLoaderHook = `
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import esbuild from ${JSON.stringify(esbuildUrl)};
+
+export async function load(url, context, nextLoad) {
+  if (url.endsWith('.jsx')) {
+    const source = fs.readFileSync(fileURLToPath(url), 'utf8');
+    const { code } = await esbuild.transform(source, {
+      loader: 'jsx',
+      jsx: 'automatic',
+      format: 'esm',
+      sourcefile: url
+    });
+    return { format: 'module', shortCircuit: true, source: code };
+  }
+  return nextLoad(url, context);
+}
+`;
+
+register(
+  `data:text/javascript;base64,${Buffer.from(jsxLoaderHook, 'utf8').toString('base64')}`,
+  import.meta.url
+);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const componentUrl = pathToFileURL(
+  path.resolve(__dirname, '../src/components/AlgorithmPractice.jsx')
+).href;
+
+let cachedMod = null;
+async function loadModule() {
+  if (!cachedMod) {
+    cachedMod = await import(componentUrl);
+  }
+  return cachedMod;
+}
+
+function createMemoryStorage(initial = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
+    getItem(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    setItem(key, value) {
+      store.set(key, String(value));
+    },
+    removeItem(key) {
+      store.delete(key);
+    }
+  };
+}
+
+function renderPractice(Component, props = {}) {
+  return renderToStaticMarkup(React.createElement(Component, props));
+}
+
+test('AC1 - Renderiza los 5 algoritmos canónicos, editor con numeración de líneas y botón Ejecutar y Simular', async () => {
+  const { default: AlgorithmPractice } = await loadModule();
+  const html = renderPractice(AlgorithmPractice);
+
+  for (const challenge of PRACTICE_CHALLENGES) {
+    assert.ok(
+      html.includes(challenge.title),
+      `Debe mostrar el título del algoritmo '${challenge.title}'`
+    );
+  }
+
+  assert.match(html, /Ejecutar y Simular/);
+  assert.match(html, /<textarea/);
+  assert.match(html, /font-mono/);
+  assert.match(html, />1</);
+  assert.match(html, />2</);
+  assert.match(html, />3</);
+  assert.match(html, /Pista/);
+  assert.match(html, /Ver solución/);
+  assert.match(html, /Reiniciar/);
+  assert.match(html, /lg:grid-cols-12/);
+});
+
+test('AC1 - Soporta selección controlada por props y guarda borradores independientes por algoritmo', async () => {
+  const {
+    default: AlgorithmPractice,
+    createInitialPracticeState,
+    practiceReducer
+  } = await loadModule();
+
+  // Renderizado controlado apuntando al último algoritmo (vector)
+  const html = renderPractice(AlgorithmPractice, {
+    selectedAlgoId: 'vector-insertar-corrimiento',
+    onSelectAlgoId: () => {}
+  });
+  assert.match(html, /insertarEnVector/);
+
+  // Borradores independientes en estado
+  let state = createInitialPracticeState('insertar-ordenado', []);
+  assert.equal(
+    state.draftsByAlgo['insertar-ordenado'],
+    getChallengeById('insertar-ordenado').starterCode
+  );
+
+  const customInsertCode = 'procedure insertarOrdenado(var l: lista; d: dato);\nbegin\nend;';
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId: 'insertar-ordenado',
+    code: customInsertCode
+  });
+  state = practiceReducer(state, {
+    type: 'SELECT_ALGO',
+    algoId: 'eliminar-repetidos'
+  });
+
+  assert.equal(state.selectedAlgoId, 'eliminar-repetidos');
+  assert.equal(state.draftsByAlgo['insertar-ordenado'], customInsertCode);
+  assert.equal(
+    state.draftsByAlgo['eliminar-repetidos'],
+    getChallengeById('eliminar-repetidos').starterCode
+  );
+});
+
+test('AC2 - Simulación resalta línea activa (azul/ámbar) o error (rojo) y los controles de reproducción funcionan', async () => {
+  const {
+    PracticeView,
+    createInitialPracticeState,
+    practiceReducer
+  } = await loadModule();
+
+  const challenge = getChallengeById('insertar-ordenado');
+  const successEval = evaluateChallenge(challenge.id, challenge.solutionCode);
+
+  let state = createInitialPracticeState(challenge.id, []);
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId: challenge.id,
+    code: challenge.solutionCode
+  });
+  state = practiceReducer(state, {
+    type: 'EVALUATE_CODE',
+    algoId: challenge.id,
+    result: successEval
+  });
+
+  assert.equal(state.currentStepByAlgo[challenge.id], 0);
+  assert.equal(state.isPlaying, true);
+
+  // Avanzar paso a paso y pausar
+  state = practiceReducer(state, { type: 'NEXT_STEP', algoId: challenge.id });
+  assert.equal(state.currentStepByAlgo[challenge.id], 1);
+  assert.equal(state.isPlaying, false);
+
+  state = practiceReducer(state, { type: 'PREV_STEP', algoId: challenge.id });
+  assert.equal(state.currentStepByAlgo[challenge.id], 0);
+
+  // Reproducir hasta el último paso y verificar auto-pausa al llegar al final
+  state = practiceReducer(state, { type: 'PLAY', algoId: challenge.id });
+  assert.equal(state.isPlaying, true);
+  const totalSteps = successEval.trace.length;
+  for (let i = 0; i < totalSteps - 1; i += 1) {
+    state = practiceReducer(state, { type: 'TICK_PLAY', algoId: challenge.id });
+  }
+  assert.equal(state.currentStepByAlgo[challenge.id], totalSteps - 1);
+  assert.equal(state.isPlaying, false, 'Debe auto-pausarse al llegar al último paso');
+
+  // Reproducir desde el último paso reinicia en 0
+  state = practiceReducer(state, { type: 'TOGGLE_PLAY', algoId: challenge.id });
+  assert.equal(state.currentStepByAlgo[challenge.id], 0);
+  assert.equal(state.isPlaying, true);
+
+  // Pausar y Reiniciar reproducción
+  state = practiceReducer(state, { type: 'PAUSE' });
+  assert.equal(state.isPlaying, false);
+  state = practiceReducer(state, { type: 'NEXT_STEP', algoId: challenge.id });
+  state = practiceReducer(state, { type: 'RESET_PLAYBACK', algoId: challenge.id });
+  assert.equal(state.currentStepByAlgo[challenge.id], 0);
+  assert.equal(state.isPlaying, false);
+
+  // Verificar resaltado de línea activa en el HTML renderizado
+  state = practiceReducer(state, { type: 'NEXT_STEP', algoId: challenge.id });
+  const htmlActive = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: challenge.id,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlActive, /Paso 2 de/);
+  assert.match(htmlActive, /Paso Anterior/);
+  assert.match(htmlActive, /Paso Siguiente/);
+  assert.match(htmlActive, /Reproducir/);
+  assert.match(htmlActive, /bg-blue-500\/15|bg-amber-500\/20/);
+
+  // Verificar resaltado en rojo cuando el paso actual tiene error (RTE 216)
+  const buggyCode = `procedure insertarOrdenado(var l: lista; d: dato);
+var
+  nue, act, ant: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  act := l;
+  ant := l;
+  while (act^.elem < d) and (act <> nil) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act = l) then l := nue else ant^.sig := nue;
+  nue^.sig := act;
+end;`;
+  const failEval = evaluateChallenge('insertar-ordenado', buggyCode);
+  assert.equal(failEval.passed, false);
+  const errorIndex = failEval.trace.findIndex((s) => Boolean(s.error));
+  assert.ok(errorIndex >= 0);
+
+  let errState = createInitialPracticeState('insertar-ordenado', []);
+  errState = practiceReducer(errState, {
+    type: 'UPDATE_CODE',
+    algoId: 'insertar-ordenado',
+    code: buggyCode
+  });
+  errState = practiceReducer(errState, {
+    type: 'EVALUATE_CODE',
+    algoId: 'insertar-ordenado',
+    result: failEval
+  });
+  for (let i = 0; i < errorIndex; i += 1) {
+    errState = practiceReducer(errState, { type: 'NEXT_STEP', algoId: 'insertar-ordenado' });
+  }
+  const htmlErr = renderPractice(PracticeView, {
+    state: errState,
+    activeAlgoId: 'insertar-ordenado',
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlErr, /bg-red-500\/20/);
+  assert.match(htmlErr, /RTE 216/);
+});
+
+test('AC3 - Al aprobar todos los casos muestra "¡Perfecto! ¡Pasado!", persiste en localStorage y muestra check verde', async () => {
+  const {
+    COMPLETED_STORAGE_KEY,
+    PracticeView,
+    createInitialPracticeState,
+    practiceReducer,
+    readCompletedAlgorithms,
+    saveCompletedAlgorithms
+  } = await loadModule();
+
+  assert.equal(COMPLETED_STORAGE_KEY, 'cadp_practice_completed_v1');
+
+  const memoryStorage = createMemoryStorage();
+  assert.deepEqual(readCompletedAlgorithms(memoryStorage), []);
+
+  // Tolerancia ante JSON corrupto
+  const corruptStorage = createMemoryStorage({
+    [COMPLETED_STORAGE_KEY]: '{not-valid-json'
+  });
+  assert.deepEqual(readCompletedAlgorithms(corruptStorage), []);
+
+  const challenge = getChallengeById('corte-de-control');
+  const passEval = evaluateChallenge(challenge.id, challenge.solutionCode);
+  assert.equal(passEval.passed, true);
+
+  let state = createInitialPracticeState(challenge.id, readCompletedAlgorithms(memoryStorage));
+  state = practiceReducer(state, {
+    type: 'EVALUATE_CODE',
+    algoId: challenge.id,
+    result: passEval
+  });
+
+  assert.ok(state.completedIds.includes(challenge.id));
+  saveCompletedAlgorithms(state.completedIds, memoryStorage);
+
+  // Simular recarga leyendo nuevamente desde localStorage
+  const reloadedCompleted = readCompletedAlgorithms(memoryStorage);
+  assert.deepEqual(reloadedCompleted, ['corte-de-control']);
+
+  const reloadedState = createInitialPracticeState('insertar-ordenado', reloadedCompleted);
+  const htmlPassed = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: challenge.id,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlPassed, /¡Perfecto! ¡Pasado!/);
+
+  // El selector mantiene el check verde tras recargar aunque estemos viendo otro algoritmo
+  const htmlReloaded = renderPractice(PracticeView, {
+    state: reloadedState,
+    activeAlgoId: 'insertar-ordenado',
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlReloaded, /data-completed="true"/);
+  assert.match(htmlReloaded, /text-emerald-400/);
+});
+
+test('AC4 - Al fallar (sintaxis, fuga, caso borde) muestra diagnóstico rojo/ámbar y permite animar cualquier test de la tabla', async () => {
+  const {
+    PracticeView,
+    createInitialPracticeState,
+    practiceReducer
+  } = await loadModule();
+
+  // 1) Error de sintaxis
+  const syntaxEval = evaluateChallenge('insertar-ordenado', 'procedure broken(\nbegin\nend;');
+  assert.equal(syntaxEval.passed, false);
+  assert.equal(syntaxEval.error.type, 'syntax');
+
+  let syntaxState = createInitialPracticeState('insertar-ordenado', []);
+  syntaxState = practiceReducer(syntaxState, {
+    type: 'EVALUATE_CODE',
+    algoId: 'insertar-ordenado',
+    result: syntaxEval
+  });
+  assert.equal(syntaxState.isPlaying, false);
+
+  const htmlSyntax = renderPractice(PracticeView, {
+    state: syntaxState,
+    activeAlgoId: 'insertar-ordenado',
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlSyntax, /Error de Sintaxis/i);
+  assert.match(htmlSyntax, /border-red-500/);
+
+  // 2) Error en caso borde + selección de cualquier test de la tabla
+  const missingHeadCheckCode = `procedure insertarOrdenado(var l: lista; d: dato);
+var
+  nue, act, ant: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  act := l;
+  ant := l;
+  while (act <> nil) and (act^.elem < d) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  ant^.sig := nue;
+  nue^.sig := act;
+end;`;
+  const edgeEval = evaluateChallenge('insertar-ordenado', missingHeadCheckCode);
+  assert.equal(edgeEval.passed, false);
+  assert.ok(edgeEval.testResults.length >= 4);
+
+  let state = createInitialPracticeState('insertar-ordenado', []);
+  state = practiceReducer(state, {
+    type: 'EVALUATE_CODE',
+    algoId: 'insertar-ordenado',
+    result: edgeEval
+  });
+
+  // Seleccionar explícitamente el caso principal (aprobado) y luego un caso borde fallido
+  state = practiceReducer(state, {
+    type: 'SELECT_TEST',
+    algoId: 'insertar-ordenado',
+    testId: 'main'
+  });
+  assert.equal(state.selectedTestIdByAlgo['insertar-ordenado'], 'main');
+  assert.equal(state.currentStepByAlgo['insertar-ordenado'], 0);
+
+  state = practiceReducer(state, {
+    type: 'SELECT_TEST',
+    algoId: 'insertar-ordenado',
+    testId: 'edge-empty'
+  });
+  assert.equal(state.selectedTestIdByAlgo['insertar-ordenado'], 'edge-empty');
+  assert.equal(state.currentStepByAlgo['insertar-ordenado'], 0);
+
+  const htmlEdge = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: 'insertar-ordenado',
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlEdge, /Casos de Prueba/);
+  assert.match(htmlEdge, /Lista vacía: \[\] \+ 15/);
+  assert.match(htmlEdge, /Inserción en el medio/);
+});
+
+test('AC5 - Pista progresiva, Ver solución con confirmación y Reiniciar mantienen consistencia de reproducción', async () => {
+  const {
+    PracticeView,
+    createInitialPracticeState,
+    practiceReducer
+  } = await loadModule();
+
+  const challenge = getChallengeById('busqueda-dicotomica');
+  const passEval = evaluateChallenge(challenge.id, challenge.solutionCode);
+
+  let state = createInitialPracticeState(challenge.id, []);
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId: challenge.id,
+    code: challenge.solutionCode
+  });
+  state = practiceReducer(state, {
+    type: 'EVALUATE_CODE',
+    algoId: challenge.id,
+    result: passEval
+  });
+  state = practiceReducer(state, { type: 'NEXT_STEP', algoId: challenge.id });
+  state = practiceReducer(state, { type: 'PLAY', algoId: challenge.id });
+
+  // Click en "Pista" no interrumpe reproducción ni cambia el paso actual
+  state = practiceReducer(state, { type: 'REVEAL_HINT', algoId: challenge.id });
+  assert.equal(state.hintsRevealedByAlgo[challenge.id], 1);
+  assert.equal(state.isPlaying, true);
+  assert.equal(state.currentStepByAlgo[challenge.id], 1);
+
+  state = practiceReducer(state, { type: 'REVEAL_HINT', algoId: challenge.id });
+  state = practiceReducer(state, { type: 'REVEAL_HINT', algoId: challenge.id });
+  state = practiceReducer(state, { type: 'REVEAL_HINT', algoId: challenge.id }); // tope en 3
+  assert.equal(state.hintsRevealedByAlgo[challenge.id], 3);
+
+  // Click en "Ver solución" abre confirmación sin sobrescribir ni romper reproducción
+  state = practiceReducer(state, { type: 'REQUEST_SOLUTION' });
+  assert.equal(state.confirmSolution, true);
+  assert.equal(state.isPlaying, true);
+
+  const htmlConfirm = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: challenge.id,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlConfirm, /¿Seguro que querés cargar la solución\?/);
+  assert.match(htmlConfirm, /Pista \(3\/3\)/);
+
+  // Cancelar confirmación deja todo intacto
+  state = practiceReducer(state, { type: 'CANCEL_SOLUTION' });
+  assert.equal(state.confirmSolution, false);
+  assert.equal(state.isPlaying, true);
+  assert.equal(state.currentStepByAlgo[challenge.id], 1);
+
+  // Confirmar solución reemplaza código y limpia simulación consistentemente
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId: challenge.id,
+    code: 'procedure dummy; begin end;'
+  });
+  state = practiceReducer(state, { type: 'REQUEST_SOLUTION' });
+  state = practiceReducer(state, { type: 'CONFIRM_SOLUTION', algoId: challenge.id });
+  assert.equal(state.confirmSolution, false);
+  assert.equal(state.draftsByAlgo[challenge.id], challenge.solutionCode);
+  assert.equal(state.resultsByAlgo[challenge.id], null);
+  assert.equal(state.currentStepByAlgo[challenge.id], 0);
+  assert.equal(state.isPlaying, false);
+
+  // Reiniciar restaura starterCode, limpia simulación y conserva completedIds
+  state = practiceReducer(state, {
+    type: 'EVALUATE_CODE',
+    algoId: challenge.id,
+    result: passEval
+  });
+  assert.ok(state.completedIds.includes(challenge.id));
+
+  state = practiceReducer(state, { type: 'RESET_CHALLENGE', algoId: challenge.id });
+  assert.equal(state.draftsByAlgo[challenge.id], challenge.starterCode);
+  assert.equal(state.resultsByAlgo[challenge.id], null);
+  assert.equal(state.currentStepByAlgo[challenge.id], 0);
+  assert.equal(state.isPlaying, false);
+  assert.equal(state.hintsRevealedByAlgo[challenge.id], 0);
+  assert.ok(state.completedIds.includes(challenge.id));
+});
