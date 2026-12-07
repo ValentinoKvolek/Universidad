@@ -21,6 +21,12 @@ import {
   evaluateChallenge
 } from '../data/practiceChallenges.js';
 import PracticeVisualArena from './PracticeVisualArena.jsx';
+import {
+  createEditorHistory,
+  pushHistorySnapshot,
+  undoHistory,
+  redoHistory
+} from '../utils/pascalEditorUtils.js';
 
 export const COMPLETED_STORAGE_KEY = 'cadp_practice_completed_v1';
 export const CATEGORY_FILTERS = ['Todos', 'Listas', 'Vectores', 'Patrones'];
@@ -182,6 +188,26 @@ function buildInitialDrafts() {
   return drafts;
 }
 
+function buildInitialSelection() {
+  const selectionByAlgo = {};
+  for (const challenge of PRACTICE_CHALLENGES) {
+    selectionByAlgo[challenge.id] = { selectionStart: 0, selectionEnd: 0 };
+  }
+  return selectionByAlgo;
+}
+
+function buildInitialHistory() {
+  const historyByAlgo = {};
+  for (const challenge of PRACTICE_CHALLENGES) {
+    historyByAlgo[challenge.id] = createEditorHistory({
+      code: challenge.starterCode,
+      selectionStart: 0,
+      selectionEnd: 0
+    });
+  }
+  return historyByAlgo;
+}
+
 /**
  * Crea el estado inicial del modo práctica de algoritmos.
  * @param {string} [initialAlgoId] Algoritmo seleccionado inicialmente.
@@ -202,6 +228,8 @@ export function createInitialPracticeState(
     selectedAlgoId: validChallenge.id,
     categoryFilter: validCategory,
     draftsByAlgo: buildInitialDrafts(),
+    selectionByAlgo: buildInitialSelection(),
+    historyByAlgo: buildInitialHistory(),
     resultsByAlgo: {},
     selectedTestIdByAlgo: {},
     currentStepByAlgo: {},
@@ -210,6 +238,50 @@ export function createInitialPracticeState(
     isPlaying: false,
     confirmSolution: false
   };
+}
+
+function getAlgoHistory(state, algoId) {
+  const existing = state.historyByAlgo?.[algoId];
+  if (existing && Array.isArray(existing.entries) && existing.entries.length > 0) {
+    return existing;
+  }
+  const challenge = getChallengeById(algoId);
+  const currentCode = state.draftsByAlgo?.[algoId] ?? challenge?.starterCode ?? '';
+  const currentSelection = state.selectionByAlgo?.[algoId] || { selectionStart: 0, selectionEnd: 0 };
+  return createEditorHistory({
+    code: currentCode,
+    selectionStart: currentSelection.selectionStart,
+    selectionEnd: currentSelection.selectionEnd
+  });
+}
+
+function applyEditorSnapshot(state, algoId, nextHistory, snapshot) {
+  return {
+    ...state,
+    draftsByAlgo: {
+      ...state.draftsByAlgo,
+      [algoId]: snapshot.code
+    },
+    selectionByAlgo: {
+      ...state.selectionByAlgo,
+      [algoId]: {
+        selectionStart: snapshot.selectionStart,
+        selectionEnd: snapshot.selectionEnd
+      }
+    },
+    historyByAlgo: {
+      ...state.historyByAlgo,
+      [algoId]: nextHistory
+    },
+    isPlaying: false,
+    confirmSolution: false
+  };
+}
+
+function commitCodeSnapshot(state, algoId, snapshotInput) {
+  const nextHistory = pushHistorySnapshot(getAlgoHistory(state, algoId), snapshotInput);
+  const activeSnapshot = nextHistory.entries[nextHistory.index];
+  return applyEditorSnapshot(state, algoId, nextHistory, activeSnapshot);
 }
 
 function resolveAlgoTrace(state, algoId) {
@@ -252,15 +324,24 @@ export function practiceReducer(state, action) {
     }
 
     case 'UPDATE_CODE': {
-      return {
-        ...state,
-        draftsByAlgo: {
-          ...state.draftsByAlgo,
-          [algoId]: action.code
-        },
-        isPlaying: false,
-        confirmSolution: false
-      };
+      const nextCode = typeof action.code === 'string' ? action.code : String(action.code ?? '');
+      const selectionStart = action.selectionStart ?? action.selection?.selectionStart;
+      const selectionEnd = action.selectionEnd ?? action.selection?.selectionEnd;
+      return commitCodeSnapshot(state, algoId, {
+        code: nextCode,
+        selectionStart,
+        selectionEnd
+      });
+    }
+
+    case 'UNDO_CODE': {
+      const result = undoHistory(getAlgoHistory(state, algoId));
+      return result ? applyEditorSnapshot(state, algoId, result.history, result.snapshot) : state;
+    }
+
+    case 'REDO_CODE': {
+      const result = redoHistory(getAlgoHistory(state, algoId));
+      return result ? applyEditorSnapshot(state, algoId, result.history, result.snapshot) : state;
     }
 
     case 'EVALUATE_CODE': {
@@ -458,26 +539,28 @@ export function practiceReducer(state, action) {
       if (!challenge) {
         return { ...state, confirmSolution: false };
       }
+      const selectionStart = action.selectionStart ?? action.selection?.selectionStart ?? 0;
+      const selectionEnd =
+        action.selectionEnd ?? action.selection?.selectionEnd ?? selectionStart;
+      const nextState = commitCodeSnapshot(state, algoId, {
+        code: challenge.solutionCode,
+        selectionStart,
+        selectionEnd
+      });
       return {
-        ...state,
-        draftsByAlgo: {
-          ...state.draftsByAlgo,
-          [algoId]: challenge.solutionCode
-        },
+        ...nextState,
         resultsByAlgo: {
-          ...state.resultsByAlgo,
+          ...nextState.resultsByAlgo,
           [algoId]: null
         },
         selectedTestIdByAlgo: {
-          ...state.selectedTestIdByAlgo,
+          ...nextState.selectedTestIdByAlgo,
           [algoId]: null
         },
         currentStepByAlgo: {
-          ...state.currentStepByAlgo,
+          ...nextState.currentStepByAlgo,
           [algoId]: 0
-        },
-        isPlaying: false,
-        confirmSolution: false
+        }
       };
     }
 
@@ -486,30 +569,32 @@ export function practiceReducer(state, action) {
       if (!challenge) {
         return state;
       }
+      const selectionStart = action.selectionStart ?? action.selection?.selectionStart ?? 0;
+      const selectionEnd =
+        action.selectionEnd ?? action.selection?.selectionEnd ?? selectionStart;
+      const nextState = commitCodeSnapshot(state, algoId, {
+        code: challenge.starterCode,
+        selectionStart,
+        selectionEnd
+      });
       return {
-        ...state,
-        draftsByAlgo: {
-          ...state.draftsByAlgo,
-          [algoId]: challenge.starterCode
-        },
+        ...nextState,
         resultsByAlgo: {
-          ...state.resultsByAlgo,
+          ...nextState.resultsByAlgo,
           [algoId]: null
         },
         selectedTestIdByAlgo: {
-          ...state.selectedTestIdByAlgo,
+          ...nextState.selectedTestIdByAlgo,
           [algoId]: null
         },
         currentStepByAlgo: {
-          ...state.currentStepByAlgo,
+          ...nextState.currentStepByAlgo,
           [algoId]: 0
         },
         hintsRevealedByAlgo: {
-          ...state.hintsRevealedByAlgo,
+          ...nextState.hintsRevealedByAlgo,
           [algoId]: 0
-        },
-        isPlaying: false,
-        confirmSolution: false
+        }
       };
     }
 

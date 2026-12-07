@@ -628,3 +628,199 @@ test('AC2 - Filtro por categoría (Todos, Listas, Vectores, Patrones), 10 desaf�
     assert.doesNotMatch(htmlCat, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
   }
 });
+
+test('TASK-003 AC1: createInitialPracticeState inicializa historyByAlgo y selectionByAlgo independientes para los 10 desafíos', async () => {
+  const { createInitialPracticeState } = await loadModule();
+  const state = createInitialPracticeState('insertar-ordenado', []);
+
+  assert.equal(PRACTICE_CHALLENGES.length, 10);
+  assert.ok(state.historyByAlgo && typeof state.historyByAlgo === 'object');
+  assert.ok(state.selectionByAlgo && typeof state.selectionByAlgo === 'object');
+  assert.deepEqual(
+    Object.keys(state.historyByAlgo).sort(),
+    PRACTICE_CHALLENGES.map((c) => c.id).sort()
+  );
+  assert.deepEqual(
+    Object.keys(state.selectionByAlgo).sort(),
+    PRACTICE_CHALLENGES.map((c) => c.id).sort()
+  );
+
+  const historyRefs = new Set();
+  const entriesRefs = new Set();
+  const selectionRefs = new Set();
+
+  for (const challenge of PRACTICE_CHALLENGES) {
+    const history = state.historyByAlgo[challenge.id];
+    const selection = state.selectionByAlgo[challenge.id];
+
+    assert.ok(history);
+    assert.equal(history.index, 0);
+    assert.equal(history.entries.length, 1);
+    assert.deepEqual(history.entries[0], {
+      code: challenge.starterCode,
+      selectionStart: 0,
+      selectionEnd: 0
+    });
+    assert.deepEqual(selection, { selectionStart: 0, selectionEnd: 0 });
+
+    assert.equal(historyRefs.has(history), false);
+    assert.equal(entriesRefs.has(history.entries), false);
+    assert.equal(selectionRefs.has(selection), false);
+    historyRefs.add(history);
+    entriesRefs.add(history.entries);
+    selectionRefs.add(selection);
+  }
+});
+
+test('TASK-003 AC2 & AC3: UPDATE_CODE, RESET_CHALLENGE y CONFIRM_SOLUTION registran snapshots y UNDO_CODE/REDO_CODE restauran code y selección exactos', async () => {
+  const { createInitialPracticeState, practiceReducer } = await loadModule();
+  const algoId = 'insertar-ordenado';
+  const challenge = getChallengeById(algoId);
+
+  let state = createInitialPracticeState(algoId, []);
+
+  // No-op en extremos
+  assert.equal(practiceReducer(state, { type: 'UNDO_CODE', algoId }), state);
+  assert.equal(practiceReducer(state, { type: 'REDO_CODE', algoId }), state);
+
+  // 1) UPDATE_CODE registra snapshot con selección y UNDO/REDO lo restauran
+  const draft1 = `${challenge.starterCode}\n{ paso 1 }`;
+  const draft2 = `${challenge.starterCode}\n{ paso 2 modificado }`;
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId,
+    code: draft1,
+    selectionStart: 10,
+    selectionEnd: 18
+  });
+  assert.equal(state.draftsByAlgo[algoId], draft1);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 10, selectionEnd: 18 });
+  assert.equal(state.historyByAlgo[algoId].entries.length, 2);
+  assert.equal(state.historyByAlgo[algoId].index, 1);
+
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId,
+    code: draft2,
+    selectionStart: 25,
+    selectionEnd: 25
+  });
+  assert.equal(state.historyByAlgo[algoId].entries.length, 3);
+  assert.equal(state.historyByAlgo[algoId].index, 2);
+
+  state = practiceReducer(state, { type: 'UNDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], draft1);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 10, selectionEnd: 18 });
+  assert.equal(state.historyByAlgo[algoId].index, 1);
+
+  state = practiceReducer(state, { type: 'UNDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], challenge.starterCode);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 0, selectionEnd: 0 });
+  assert.equal(state.historyByAlgo[algoId].index, 0);
+
+  state = practiceReducer(state, { type: 'REDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], draft1);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 10, selectionEnd: 18 });
+
+  // 2) RESET_CHALLENGE registra snapshot; UNDO_CODE restaura código y selección previos; REDO_CODE vuelve a resetear
+  state = practiceReducer(state, { type: 'RESET_CHALLENGE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], challenge.starterCode);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 0, selectionEnd: 0 });
+  assert.equal(state.historyByAlgo[algoId].entries.length, 3);
+  assert.equal(state.historyByAlgo[algoId].index, 2);
+
+  state = practiceReducer(state, { type: 'UNDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], draft1);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 10, selectionEnd: 18 });
+
+  state = practiceReducer(state, { type: 'REDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], challenge.starterCode);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 0, selectionEnd: 0 });
+
+  // 3) CONFIRM_SOLUTION registra snapshot; UNDO_CODE restaura código y selección previos; REDO_CODE reaplica solución
+  const preSolutionCode = `${challenge.starterCode}\n{ antes de ver solucion }`;
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId,
+    code: preSolutionCode,
+    selectionStart: 5,
+    selectionEnd: 14
+  });
+  state = practiceReducer(state, { type: 'REQUEST_SOLUTION' });
+  state = practiceReducer(state, { type: 'CONFIRM_SOLUTION', algoId });
+  assert.equal(state.draftsByAlgo[algoId], challenge.solutionCode);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 0, selectionEnd: 0 });
+  assert.equal(state.confirmSolution, false);
+
+  state = practiceReducer(state, { type: 'UNDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], preSolutionCode);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 5, selectionEnd: 14 });
+
+  state = practiceReducer(state, { type: 'REDO_CODE', algoId });
+  assert.equal(state.draftsByAlgo[algoId], challenge.solutionCode);
+  assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 0, selectionEnd: 0 });
+});
+
+test('TASK-003 AC4: SELECT_ALGO preserva intactos borrador, selección e historial historyByAlgo de cada algoritmo sin mezclarlos', async () => {
+  const { createInitialPracticeState, practiceReducer } = await loadModule();
+  const algoA = 'insertar-ordenado';
+  const algoB = 'busqueda-dicotomica';
+
+  let state = createInitialPracticeState(algoA, []);
+
+  // Editar algoA y dejar un estado intermedio con capacidad de redo
+  const algoACode1 = 'procedure a1; begin end;';
+  const algoACode2 = 'procedure a2; begin x := 1; end;';
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    code: algoACode1,
+    selectionStart: 10,
+    selectionEnd: 12
+  });
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    code: algoACode2,
+    selectionStart: 20,
+    selectionEnd: 24
+  });
+  state = practiceReducer(state, { type: 'UNDO_CODE' });
+
+  const algoAHistoryBeforeSwitch = structuredClone(state.historyByAlgo[algoA]);
+  const algoADraftBeforeSwitch = state.draftsByAlgo[algoA];
+  const algoASelectionBeforeSwitch = structuredClone(state.selectionByAlgo[algoA]);
+
+  // Cambiar a algoB y realizar múltiples operaciones (editar, confirmar solución, reiniciar, undo)
+  state = practiceReducer(state, { type: 'SELECT_ALGO', algoId: algoB });
+  assert.equal(state.selectedAlgoId, algoB);
+  assert.deepEqual(state.historyByAlgo[algoA], algoAHistoryBeforeSwitch);
+  assert.equal(state.draftsByAlgo[algoA], algoADraftBeforeSwitch);
+  assert.deepEqual(state.selectionByAlgo[algoA], algoASelectionBeforeSwitch);
+
+  const algoBCode = 'procedure b1; begin y := 2; end;';
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    code: algoBCode,
+    selectionStart: 4,
+    selectionEnd: 9
+  });
+  state = practiceReducer(state, { type: 'CONFIRM_SOLUTION' });
+  state = practiceReducer(state, { type: 'RESET_CHALLENGE' });
+  state = practiceReducer(state, { type: 'UNDO_CODE' });
+
+  // algoA debe seguir exactamente intacto
+  assert.deepEqual(state.historyByAlgo[algoA], algoAHistoryBeforeSwitch);
+  assert.equal(state.draftsByAlgo[algoA], algoADraftBeforeSwitch);
+  assert.deepEqual(state.selectionByAlgo[algoA], algoASelectionBeforeSwitch);
+
+  const algoBHistorySnapshot = structuredClone(state.historyByAlgo[algoB]);
+  const algoBDraftSnapshot = state.draftsByAlgo[algoB];
+
+  // Volver a algoA y hacer REDO_CODE sobre su propio stack sin afectar a algoB
+  state = practiceReducer(state, { type: 'SELECT_ALGO', algoId: algoA });
+  assert.equal(state.selectedAlgoId, algoA);
+  state = practiceReducer(state, { type: 'REDO_CODE' });
+  assert.equal(state.draftsByAlgo[algoA], algoACode2);
+  assert.deepEqual(state.selectionByAlgo[algoA], { selectionStart: 20, selectionEnd: 24 });
+  assert.deepEqual(state.historyByAlgo[algoB], algoBHistorySnapshot);
+  assert.equal(state.draftsByAlgo[algoB], algoBDraftSnapshot);
+});
