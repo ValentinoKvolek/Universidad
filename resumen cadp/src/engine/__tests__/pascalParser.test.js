@@ -109,14 +109,51 @@ test('Tokenizer: errores léxicos lanzan PascalSyntaxError con línea y explicac
   );
 });
 
-test('AC2: parsePascal parsea sin errores las 5 implementaciones canónicas de algorithmsData.js', () => {
-  assert.equal(ALGORITHMS.length, 5);
+test('AC2: parsePascal parsea sin errores las 10 implementaciones canónicas de algorithmsData.js', () => {
+  assert.equal(ALGORITHMS.length, 10);
+  assert.deepEqual(
+    ALGORITHMS.map((a) => a.id),
+    [
+      'insertar-ordenado',
+      'eliminar-repetidos',
+      'corte-de-control',
+      'busqueda-dicotomica',
+      'vector-insertar-corrimiento',
+      'agregar-adelante',
+      'agregar-atras',
+      'eliminar-uno-lista',
+      'vector-insertar-ordenado',
+      'vector-eliminar-posicion'
+    ]
+  );
 
   for (const algo of ALGORITHMS) {
     const ast = parsePascal(algo.pascalCode);
     assert.ok(ast, `AST vacío para ${algo.id}`);
     assert.ok(ast.body && ast.body.type === 'Block', `Falta bloque principal para ${algo.id}`);
     assert.ok(ast.body.statements.length > 0, `Bloque sin sentencias para ${algo.id}`);
+
+    assert.ok(algo.complexity && algo.complexity.time && algo.complexity.space && algo.complexity.docenteNote);
+    const maxLine = algo.pascalCode.split('\n').length;
+    algo.steps.forEach((step, index) => {
+      assert.equal(step.stepIndex, index, `stepIndex no secuencial en ${algo.id}`);
+      assert.ok(
+        step.activeLine >= 1 && step.activeLine <= maxLine,
+        `activeLine ${step.activeLine} fuera de rango 1..${maxLine} en ${algo.id}`
+      );
+    });
+  }
+
+  for (const id of [
+    'agregar-adelante',
+    'agregar-atras',
+    'eliminar-uno-lista',
+    'vector-insertar-ordenado',
+    'vector-eliminar-posicion'
+  ]) {
+    const algo = ALGORITHMS.find((a) => a.id === id);
+    assert.ok(algo, `Falta algoritmo ${id}`);
+    assert.ok(algo.steps.length >= 4, `Se esperaban >= 4 pasos en ${id}`);
   }
 
   const insertarOrd = parsePascal(ALGORITHMS[0].pascalCode);
@@ -149,6 +186,31 @@ test('AC2: parsePascal parsea sin errores las 5 implementaciones canónicas de a
   const insVec = parsePascal(ALGORITHMS[4].pascalCode);
   assert.equal(insVec.type, 'ProcedureDeclaration');
   assert.equal(insVec.name, 'insertarEnVector');
+
+  const agrAdelante = parsePascal(ALGORITHMS[5].pascalCode);
+  assert.equal(agrAdelante.type, 'ProcedureDeclaration');
+  assert.equal(agrAdelante.name, 'agregarAdelante');
+  assert.equal(agrAdelante.params.length, 2);
+
+  const agrAtras = parsePascal(ALGORITHMS[6].pascalCode);
+  assert.equal(agrAtras.type, 'ProcedureDeclaration');
+  assert.equal(agrAtras.name, 'agregarAtras');
+  assert.equal(agrAtras.params.length, 3);
+
+  const elimUno = parsePascal(ALGORITHMS[7].pascalCode);
+  assert.equal(elimUno.type, 'ProcedureDeclaration');
+  assert.equal(elimUno.name, 'eliminarUno');
+  assert.equal(elimUno.params.length, 2);
+
+  const insOrdVec = parsePascal(ALGORITHMS[8].pascalCode);
+  assert.equal(insOrdVec.type, 'ProcedureDeclaration');
+  assert.equal(insOrdVec.name, 'insertarOrdenadoVector');
+  assert.equal(insOrdVec.params.length, 4);
+
+  const elimPosVec = parsePascal(ALGORITHMS[9].pascalCode);
+  assert.equal(elimPosVec.type, 'ProcedureDeclaration');
+  assert.equal(elimPosVec.name, 'eliminarEnVector');
+  assert.equal(elimPosVec.params.length, 4);
 });
 
 test('AC3: errores de sintaxis comunes lanzan PascalSyntaxError con line preciso y mensaje en español', () => {
