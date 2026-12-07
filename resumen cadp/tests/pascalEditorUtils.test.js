@@ -2,7 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { applyTabIndent } from '../src/utils/pascalEditorUtils.js';
+import {
+  applyTabIndent,
+  MAX_EDITOR_HISTORY,
+  createEditorHistory,
+  pushHistorySnapshot,
+  canUndoHistory,
+  canRedoHistory,
+  undoHistory,
+  redoHistory
+} from '../src/utils/pascalEditorUtils.js';
 
 test('AC1: applyTabIndent es una función pura exportada sin dependencias del DOM ni de React', () => {
   assert.equal(typeof applyTabIndent, 'function');
@@ -215,4 +224,207 @@ test('AC4: con isShift=true y selección multilínea desindenta líneas seleccio
     nextStart: 0,
     nextEnd: 3
   });
+});
+
+test('TASK-002 AC1: exporta MAX_EDITOR_HISTORY = 100 y todas las funciones del historial Undo/Redo', () => {
+  assert.equal(MAX_EDITOR_HISTORY, 100);
+  assert.equal(typeof createEditorHistory, 'function');
+  assert.equal(typeof pushHistorySnapshot, 'function');
+  assert.equal(typeof canUndoHistory, 'function');
+  assert.equal(typeof canRedoHistory, 'function');
+  assert.equal(typeof undoHistory, 'function');
+  assert.equal(typeof redoHistory, 'function');
+});
+
+test('TASK-002 AC2: pushHistorySnapshot descarta redo pendiente tras undo y respeta el tope de 100 entradas eliminando las más antiguas', () => {
+  // Caso 1: descartar historial de redo pendiente tras un undo
+  let history = createEditorHistory({ code: 'v0', selectionStart: 0, selectionEnd: 0 });
+  history = pushHistorySnapshot(history, { code: 'v1', selectionStart: 1, selectionEnd: 1 });
+  history = pushHistorySnapshot(history, { code: 'v2', selectionStart: 2, selectionEnd: 2 });
+
+  const afterUndo = undoHistory(history);
+  assert.ok(afterUndo);
+  assert.equal(canRedoHistory(afterUndo.history), true);
+  const afterUndoSnapshot = structuredClone(afterUndo.history);
+
+  const branched = pushHistorySnapshot(afterUndo.history, {
+    code: 'v3-branch',
+    selectionStart: 3,
+    selectionEnd: 9
+  });
+  assert.equal(canRedoHistory(branched), false);
+  assert.equal(redoHistory(branched), null);
+
+  // Inmutabilidad del historial previo al bifurcar: afterUndo.history sigue permitiendo redo hacia 'v2'
+  assert.deepEqual(afterUndo.history, afterUndoSnapshot);
+  assert.equal(canRedoHistory(afterUndo.history), true);
+  assert.deepEqual(redoHistory(afterUndo.history).snapshot, {
+    code: 'v2',
+    selectionStart: 2,
+    selectionEnd: 2
+  });
+
+  const undoFromBranch = undoHistory(branched);
+  assert.deepEqual(undoFromBranch.snapshot, {
+    code: 'v1',
+    selectionStart: 1,
+    selectionEnd: 1
+  });
+
+  // Caso 2: tope de MAX_EDITOR_HISTORY (100) eliminando las entradas más antiguas
+  let capped = createEditorHistory();
+  for (let i = 1; i <= 105; i += 1) {
+    const code = `step-${i}`;
+    capped = pushHistorySnapshot(capped, {
+      code,
+      selectionStart: i % (code.length + 1),
+      selectionEnd: i % (code.length + 1)
+    });
+  }
+
+  assert.equal(capped.entries.length, MAX_EDITOR_HISTORY);
+  assert.deepEqual(capped.entries[0], {
+    code: 'step-6',
+    selectionStart: 6,
+    selectionEnd: 6
+  });
+  assert.deepEqual(capped.entries[99], {
+    code: 'step-105',
+    selectionStart: 105 % ('step-105'.length + 1),
+    selectionEnd: 105 % ('step-105'.length + 1)
+  });
+
+  // Límite configurable explícito (4º argumento, objeto de opciones con string inicial y con snapshot inicial)
+  let customCapped = createEditorHistory('s0', 0, 0, 3);
+  customCapped = pushHistorySnapshot(customCapped, { code: 's1', selectionStart: 1, selectionEnd: 1 });
+  customCapped = pushHistorySnapshot(customCapped, { code: 's2', selectionStart: 2, selectionEnd: 2 });
+  customCapped = pushHistorySnapshot(customCapped, { code: 's3', selectionStart: 2, selectionEnd: 2 });
+  assert.equal(customCapped.entries.length, 3);
+  assert.deepEqual(
+    customCapped.entries.map((entry) => entry.code),
+    ['s1', 's2', 's3']
+  );
+
+  let stringWithOptions = createEditorHistory('begin end.', { maxEntries: 3 });
+  assert.equal(stringWithOptions.maxEntries, 3);
+  stringWithOptions = pushHistorySnapshot(stringWithOptions, { code: 'v1', selectionStart: 1, selectionEnd: 1 });
+  stringWithOptions = pushHistorySnapshot(stringWithOptions, { code: 'v2', selectionStart: 2, selectionEnd: 2 });
+  stringWithOptions = pushHistorySnapshot(stringWithOptions, { code: 'v3', selectionStart: 2, selectionEnd: 2 });
+  assert.equal(stringWithOptions.entries.length, 3);
+  assert.deepEqual(
+    stringWithOptions.entries.map((entry) => entry.code),
+    ['v1', 'v2', 'v3']
+  );
+
+  let objectWithOptions = createEditorHistory({ code: 'v0' }, { maxEntries: 3 });
+  assert.equal(objectWithOptions.maxEntries, 3);
+  objectWithOptions = pushHistorySnapshot(objectWithOptions, 'v1');
+  objectWithOptions = pushHistorySnapshot(objectWithOptions, 'v2');
+  objectWithOptions = pushHistorySnapshot(objectWithOptions, 'v3');
+  assert.equal(objectWithOptions.entries.length, 3);
+  assert.deepEqual(
+    objectWithOptions.entries.map((entry) => entry.code),
+    ['v1', 'v2', 'v3']
+  );
+
+  const objectWithFourthLimit = createEditorHistory({ code: 'a' }, undefined, undefined, 5);
+  assert.equal(objectWithFourthLimit.maxEntries, 5);
+
+  // Override inválido de maxEntries en pushHistorySnapshot conserva history.maxEntries
+  for (const invalidLimit of [0, -1, Number.NaN]) {
+    const keptLimit = pushHistorySnapshot(objectWithOptions, 'v4', invalidLimit);
+    assert.equal(keptLimit.maxEntries, 3);
+    assert.equal(keptLimit.entries.length, 3);
+    assert.deepEqual(
+      keptLimit.entries.map((entry) => entry.code),
+      ['v2', 'v3', 'v4']
+    );
+  }
+});
+
+test('TASK-002 AC3: undoHistory y redoHistory son puras, inmutables y devuelven exactamente el snapshot o null en los extremos', () => {
+  const empty = createEditorHistory();
+  assert.equal(canUndoHistory(empty), false);
+  assert.equal(canRedoHistory(empty), false);
+  assert.equal(undoHistory(empty), null);
+  assert.equal(redoHistory(empty), null);
+
+  const initialSnap = { code: 'begin\nend.', selectionStart: 0, selectionEnd: 0 };
+  const h0 = createEditorHistory(initialSnap);
+  assert.equal(canUndoHistory(h0), false);
+  assert.equal(canRedoHistory(h0), false);
+  assert.equal(undoHistory(h0), null);
+  assert.equal(redoHistory(h0), null);
+
+  const snap1 = { code: 'begin\n  x := 1;\nend.', selectionStart: 8, selectionEnd: 15 };
+  const snap2 = { code: 'begin\n  x := 2;\nend.', selectionStart: 13, selectionEnd: 13 };
+  const h1 = pushHistorySnapshot(h0, snap1);
+  const h2 = pushHistorySnapshot(h1, snap2);
+
+  // Inmutabilidad: h0 y h1 no fueron modificados
+  assert.equal(h0.entries.length, 1);
+  assert.equal(h1.entries.length, 2);
+  assert.equal(h2.entries.length, 3);
+
+  const h2FrozenSnapshot = structuredClone(h2);
+
+  // Primer undo -> snap1 exacto
+  const u1 = undoHistory(h2);
+  assert.deepEqual(h2, h2FrozenSnapshot);
+  assert.deepEqual(Object.keys(u1.snapshot).sort(), ['code', 'selectionEnd', 'selectionStart']);
+  assert.deepEqual(u1.snapshot, snap1);
+  assert.equal(canUndoHistory(u1.history), true);
+  assert.equal(canRedoHistory(u1.history), true);
+
+  // Mutar snapshot retornado no afecta al historial
+  u1.snapshot.code = 'MUTATED';
+
+  // Segundo undo -> initialSnap exacto
+  const u2 = undoHistory(u1.history);
+  assert.deepEqual(u2.snapshot, initialSnap);
+  assert.equal(canUndoHistory(u2.history), false);
+  assert.equal(canRedoHistory(u2.history), true);
+
+  // Extremo inferior -> null
+  assert.equal(undoHistory(u2.history), null);
+
+  // Primer redo -> snap1 intacto (no afectado por mutación externa previa) y u2.history sin mutaciones
+  const u2FrozenSnapshot = structuredClone(u2.history);
+  const r1 = redoHistory(u2.history);
+  assert.deepEqual(u2.history, u2FrozenSnapshot);
+  assert.deepEqual(Object.keys(r1.snapshot).sort(), ['code', 'selectionEnd', 'selectionStart']);
+  assert.deepEqual(r1.snapshot, snap1);
+  assert.equal(canRedoHistory(r1.history), true);
+
+  // Segundo redo -> snap2 exacto
+  const r2 = redoHistory(r1.history);
+  assert.deepEqual(r2.snapshot, snap2);
+  assert.equal(canRedoHistory(r2.history), false);
+
+  // Extremo superior -> null
+  assert.equal(redoHistory(r2.history), null);
+});
+
+test('TASK-002 AC3: entradas nulas o indefinidas se manejan de forma segura', () => {
+  for (const invalidHistory of [null, undefined]) {
+    assert.equal(canUndoHistory(invalidHistory), false);
+    assert.equal(canRedoHistory(invalidHistory), false);
+    assert.equal(undoHistory(invalidHistory), null);
+    assert.equal(redoHistory(invalidHistory), null);
+  }
+
+  const fromNull = pushHistorySnapshot(null, {
+    code: 'recovered',
+    selectionStart: 2,
+    selectionEnd: 5
+  });
+  assert.equal(fromNull.index, 0);
+  assert.equal(fromNull.maxEntries, MAX_EDITOR_HISTORY);
+  assert.deepEqual(fromNull.entries, [
+    {
+      code: 'recovered',
+      selectionStart: 2,
+      selectionEnd: 5
+    }
+  ]);
 });

@@ -136,3 +136,223 @@ export function applyTabIndent(code, selectionStart, selectionEnd, isShift = fal
     nextEnd: blockStart + nextBlock.length
   };
 }
+
+export const MAX_EDITOR_HISTORY = 100;
+
+/**
+ * Normalizes the maximum number of entries retained in editor history.
+ *
+ * @param {number} [maxEntries]
+ * @returns {number}
+ */
+function normalizeMaxEntries(maxEntries) {
+  if (Number.isFinite(maxEntries) && Math.trunc(maxEntries) >= 1) {
+    return Math.trunc(maxEntries);
+  }
+  return MAX_EDITOR_HISTORY;
+}
+
+/**
+ * Normalizes a snapshot object or raw code/selection arguments into `{ code, selectionStart, selectionEnd }`.
+ *
+ * @param {string|{ code: string, selectionStart?: number, selectionEnd?: number }} snapshotOrCode
+ * @param {number} [selectionStart=0]
+ * @param {number} [selectionEnd]
+ * @returns {{ code: string, selectionStart: number, selectionEnd: number }}
+ */
+function normalizeSnapshot(snapshotOrCode, selectionStart = 0, selectionEnd) {
+  const isObject = snapshotOrCode !== null && typeof snapshotOrCode === 'object';
+  const rawCode = isObject ? snapshotOrCode.code : snapshotOrCode;
+  const code = typeof rawCode === 'string' ? rawCode : String(rawCode ?? '');
+
+  const rawStart = isObject ? snapshotOrCode.selectionStart : selectionStart;
+  const rawEnd = isObject ? snapshotOrCode.selectionEnd : selectionEnd;
+
+  const parsedStart = Number.isFinite(rawStart) ? Math.trunc(rawStart) : 0;
+  const parsedEnd = Number.isFinite(rawEnd) ? Math.trunc(rawEnd) : parsedStart;
+
+  return {
+    code,
+    selectionStart: Math.max(0, Math.min(code.length, parsedStart)),
+    selectionEnd: Math.max(0, Math.min(code.length, parsedEnd))
+  };
+}
+
+/**
+ * Returns a fresh `{ code, selectionStart, selectionEnd }` copy of a snapshot.
+ *
+ * @param {{ code: string, selectionStart: number, selectionEnd: number }} snapshot
+ * @returns {{ code: string, selectionStart: number, selectionEnd: number }}
+ */
+function cloneSnapshot(snapshot) {
+  return {
+    code: snapshot.code,
+    selectionStart: snapshot.selectionStart,
+    selectionEnd: snapshot.selectionEnd
+  };
+}
+
+/**
+ * Creates a pure, immutable editor history stack, optionally seeded with an initial snapshot or code.
+ *
+ * @param {string|{ code: string, selectionStart?: number, selectionEnd?: number }|null} [initialSnapshot]
+ * @param {number|{ maxEntries?: number }} [selectionStartOrOptions]
+ * @param {number} [selectionEnd]
+ * @param {number} [maxEntries]
+ * @returns {{ entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries: number }}
+ */
+export function createEditorHistory(
+  initialSnapshot,
+  selectionStartOrOptions,
+  selectionEnd,
+  maxEntries
+) {
+  const isSnapshotObject = initialSnapshot !== null && typeof initialSnapshot === 'object';
+  const hasInitial = initialSnapshot !== undefined && initialSnapshot !== null;
+  const isOptionsObject =
+    typeof selectionStartOrOptions === 'object' && selectionStartOrOptions !== null;
+
+  let resolvedLimit = maxEntries;
+  if (isOptionsObject) {
+    resolvedLimit = selectionStartOrOptions.maxEntries;
+  } else if ((!hasInitial || isSnapshotObject) && selectionStartOrOptions !== undefined) {
+    resolvedLimit = selectionStartOrOptions;
+  }
+
+  const limit = normalizeMaxEntries(resolvedLimit);
+  if (!hasInitial) {
+    return {
+      entries: [],
+      index: -1,
+      maxEntries: limit
+    };
+  }
+
+  const normalized = isSnapshotObject
+    ? normalizeSnapshot(initialSnapshot)
+    : normalizeSnapshot(
+        initialSnapshot,
+        typeof selectionStartOrOptions === 'number' ? selectionStartOrOptions : 0,
+        selectionEnd
+      );
+
+  return {
+    entries: [normalized],
+    index: 0,
+    maxEntries: limit
+  };
+}
+
+/**
+ * Pushes a new snapshot onto the history stack, discarding any pending redo branch
+ * and evicting the oldest entries when exceeding the configured capacity.
+ *
+ * @param {{ entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries?: number }|null|undefined} history
+ * @param {string|{ code: string, selectionStart?: number, selectionEnd?: number }} snapshot
+ * @param {number} [maxEntries]
+ * @returns {{ entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries: number }}
+ */
+export function pushHistorySnapshot(history, snapshot, maxEntries) {
+  const limit =
+    Number.isInteger(maxEntries) && maxEntries >= 1
+      ? maxEntries
+      : normalizeMaxEntries(history?.maxEntries);
+  const existingEntries = Array.isArray(history?.entries) ? history.entries : [];
+  const currentIndex = Number.isInteger(history?.index) ? history.index : -1;
+  const activeSliceEnd = Math.max(0, Math.min(existingEntries.length, currentIndex + 1));
+
+  const nextEntries = existingEntries.slice(0, activeSliceEnd).map(cloneSnapshot);
+  nextEntries.push(normalizeSnapshot(snapshot));
+
+  const trimmedEntries =
+    nextEntries.length > limit
+      ? nextEntries.slice(nextEntries.length - limit)
+      : nextEntries;
+
+  return {
+    entries: trimmedEntries,
+    index: trimmedEntries.length - 1,
+    maxEntries: limit
+  };
+}
+
+/**
+ * Reports whether an undo step is available in the given history stack.
+ *
+ * @param {{ entries: Array<unknown>, index: number }|null|undefined} history
+ * @returns {boolean}
+ */
+export function canUndoHistory(history) {
+  return Boolean(
+    history &&
+      Array.isArray(history.entries) &&
+      Number.isInteger(history.index) &&
+      history.index > 0 &&
+      history.index < history.entries.length
+  );
+}
+
+/**
+ * Reports whether a redo step is available in the given history stack.
+ *
+ * @param {{ entries: Array<unknown>, index: number }|null|undefined} history
+ * @returns {boolean}
+ */
+export function canRedoHistory(history) {
+  return Boolean(
+    history &&
+      Array.isArray(history.entries) &&
+      Number.isInteger(history.index) &&
+      history.index >= 0 &&
+      history.index < history.entries.length - 1
+  );
+}
+
+/**
+ * Moves the history cursor by one step (`-1` for undo, `+1` for redo) without mutating input.
+ *
+ * @param {{ entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries?: number }|null|undefined} history
+ * @param {-1|1} delta
+ * @returns {{ history: { entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries: number }, snapshot: { code: string, selectionStart: number, selectionEnd: number } }|null}
+ */
+function stepHistory(history, delta) {
+  const canStep = delta < 0 ? canUndoHistory(history) : canRedoHistory(history);
+  if (!canStep) {
+    return null;
+  }
+
+  const nextIndex = history.index + delta;
+  const nextEntries = history.entries.map(cloneSnapshot);
+  const snapshot = cloneSnapshot(nextEntries[nextIndex]);
+
+  return {
+    history: {
+      entries: nextEntries,
+      index: nextIndex,
+      maxEntries: normalizeMaxEntries(history.maxEntries)
+    },
+    snapshot
+  };
+}
+
+/**
+ * Steps backward one snapshot in history without mutating the input history.
+ * Returns `{ history, snapshot }` or `null` when at the oldest snapshot.
+ *
+ * @param {{ entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries?: number }|null|undefined} history
+ * @returns {{ history: { entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries: number }, snapshot: { code: string, selectionStart: number, selectionEnd: number } }|null}
+ */
+export function undoHistory(history) {
+  return stepHistory(history, -1);
+}
+
+/**
+ * Steps forward one snapshot in history without mutating the input history.
+ * Returns `{ history, snapshot }` or `null` when at the newest snapshot.
+ *
+ * @param {{ entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries?: number }|null|undefined} history
+ * @returns {{ history: { entries: Array<{ code: string, selectionStart: number, selectionEnd: number }>, index: number, maxEntries: number }, snapshot: { code: string, selectionStart: number, selectionEnd: number } }|null}
+ */
+export function redoHistory(history) {
+  return stepHistory(history, 1);
+}
