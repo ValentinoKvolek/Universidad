@@ -673,3 +673,253 @@ end;`;
   assert.equal(res.finalState.returnValue, 'n1');
   assert.deepEqual(res.finalState.orphanNodes, ['n1']);
 });
+
+test('TASK-001 AC1: constantes globales (dimF implícito desde vector e initialState.constants) y prioridad de parámetros', () => {
+  const insertarOrdenadoVector = `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  if (dimL < dimF) then
+  begin
+    pos := 1;
+    while (pos <= dimL) and (v[pos] < valor) do
+      pos := pos + 1;
+    for i := dimL downto pos do
+      v[i + 1] := v[i];
+    v[pos] := valor;
+    dimL := dimL + 1;
+    ok := true;
+  end;
+end;`;
+
+  // 1. dimF inferido desde activeVector.dimF
+  const resFromVec = simulatePascal(insertarOrdenadoVector, {
+    args: { diml: 4, valor: 30, ok: false },
+    vector: { values: [10, 20, 40, 50, null, null], dimF: 6 }
+  });
+  assert.equal(resFromVec.ok, true);
+  assert.equal(resFromVec.error, null);
+  assert.deepEqual(resFromVec.finalState.vector, [10, 20, 30, 40, 50, null]);
+  assert.equal(resFromVec.finalState.variables.diml, 5);
+  assert.equal(resFromVec.finalState.variables.ok, true);
+  assert.equal(resFromVec.finalState.variables.dimf, 6);
+
+  // 2. dimF inyectado explícitamente desde initialState.constants (con vector lleno)
+  const resFromConstants = simulatePascal(insertarOrdenadoVector, {
+    constants: { dimF: 4 },
+    args: { diml: 4, valor: 30, ok: true },
+    vector: { values: [10, 20, 40, 50], dimF: 4 }
+  });
+  assert.equal(resFromConstants.ok, true);
+  assert.equal(resFromConstants.finalState.variables.ok, false);
+  assert.equal(resFromConstants.finalState.variables.diml, 4);
+
+  // 3. Escritura sobre constante protegida dispara error en tiempo de ejecución
+  const writeConstCode = `procedure p(var v: vector; dimL: integer);
+begin
+  dimF := 99;
+end;`;
+  const resWriteConst = simulatePascal(writeConstCode, {
+    constants: { dimF: 6, tope: 10 },
+    args: { diml: 2 },
+    vector: { values: [1, 2, null, null, null, null], dimF: 6 }
+  });
+  assert.equal(resWriteConst.ok, false);
+  assert.equal(resWriteConst.error.type, 'runtime');
+  assert.match(resWriteConst.error.message, /constante/i);
+
+  // 4. Parámetro o variable local explícita dimF conserva prioridad y es modificable
+  const paramPriorityCode = `procedure p(var v: vector; var dimF: integer);
+begin
+  dimF := dimF + 1;
+end;`;
+  const resParamPriority = simulatePascal(paramPriorityCode, {
+    constants: { dimF: 100 },
+    args: { dimf: 4 },
+    vector: { values: [1, 2, 3, 4], dimF: 4 }
+  });
+  assert.equal(resParamPriority.ok, true);
+  assert.equal(resParamPriority.finalState.variables.dimf, 5);
+
+  const localPriorityCode = `procedure p(v: vector);
+var
+  dimF: integer;
+begin
+  dimF := 2;
+end;`;
+  const resLocalPriority = simulatePascal(localPriorityCode, {
+    constants: { dimF: 100 },
+    vector: { values: [1, 2, 3], dimF: 3 }
+  });
+  assert.equal(resLocalPriority.ok, true);
+  assert.equal(resLocalPriority.finalState.variables.dimf, 2);
+});
+
+test('TASK-001 AC2: rastreo de sigAssigned en nodos nuevos vs initialState.heap y reasignación de registros', () => {
+  const withoutSigCode = `procedure crearSinSig(var l: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  l := nue;
+end;`;
+  const resWithoutSig = simulatePascal(withoutSigCode, {
+    args: { l: null, d: 15 },
+    heap: {}
+  });
+  assert.equal(resWithoutSig.ok, true);
+  assert.deepEqual(resWithoutSig.finalState.listOrder, ['n1']);
+  assert.deepEqual(resWithoutSig.finalState.orphanNodes, []);
+  assert.equal(resWithoutSig.finalState.heap.n1.sig, null);
+  assert.equal(resWithoutSig.finalState.heap.n1.sigAssigned, false);
+  const newStep = resWithoutSig.steps.find((s) => s.heap.n1);
+  assert.equal(newStep.heap.n1.sigAssigned, false);
+
+  const withSigCode = `procedure crearConSig(var l: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  l := nue;
+end;`;
+  const resWithSig = simulatePascal(withSigCode, {
+    args: { l: 'n1', d: 99 },
+    heap: { n1: { id: 'n1', elem: 10, sig: null } }
+  });
+  assert.equal(resWithSig.ok, true);
+  assert.equal(resWithSig.finalState.heap.n1.sigAssigned, true);
+  const afterNewStep = resWithSig.steps.find((s) => s.heap.n2 && !s.heap.n2.sigAssigned);
+  assert.ok(afterNewStep, 'Tras new(nue), sigAssigned debe iniciar en false');
+  assert.equal(resWithSig.finalState.heap.n2.sigAssigned, true);
+  assert.deepEqual(resWithSig.finalState.listOrder, ['n2']);
+  assert.deepEqual(resWithSig.finalState.orphanNodes, ['n1']);
+
+  // Copia completa de registro preserva/refleja sigAssigned
+  const copyRecordCode = `procedure copiarNodo(var l: lista);
+var
+  q: lista;
+begin
+  new(q);
+  q^.elem := 55;
+  q^.sig := nil;
+  l^ := q^;
+  dispose(q);
+end;`;
+  const resCopyRec = simulatePascal(copyRecordCode, {
+    args: { l: 'n1' },
+    heap: { n1: { id: 'n1', elem: 10, sig: 'n2' }, n2: { id: 'n2', elem: 20, sig: null } }
+  });
+  assert.equal(resCopyRec.ok, true);
+  assert.equal(resCopyRec.finalState.heap.n1.elem, 55);
+  assert.equal(resCopyRec.finalState.heap.n1.sig, null);
+  assert.equal(resCopyRec.finalState.heap.n1.sigAssigned, true);
+});
+
+test('TASK-001 AC3: soporta procedure agregarAtras(var l, ult: lista; d: integer) actualizando l y ult', () => {
+  const agregarAtrasCode = `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  if (l = nil) then
+    l := nue
+  else
+    ult^.sig := nue;
+  ult := nue;
+end;`;
+
+  // Caso lista vacía
+  const resEmpty = simulatePascal(agregarAtrasCode, {
+    args: { l: null, ult: null, d: 10 },
+    heap: {}
+  });
+  assert.equal(resEmpty.ok, true);
+  assert.equal(resEmpty.error, null);
+  assert.equal(resEmpty.finalState.variables.l, 'n1');
+  assert.equal(resEmpty.finalState.variables.ult, 'n1');
+  assert.deepEqual(resEmpty.finalState.listOrder, ['n1']);
+  assert.deepEqual(resEmpty.finalState.orphanNodes, []);
+  assert.equal(resEmpty.finalState.hasCycle, false);
+  assert.equal(resEmpty.finalState.heap.n1.sigAssigned, true);
+
+  // Caso lista no vacía
+  const resNonEmpty = simulatePascal(agregarAtrasCode, {
+    args: { l: 'n1', ult: 'n2', d: 30 },
+    heap: {
+      n1: { id: 'n1', elem: 10, sig: 'n2' },
+      n2: { id: 'n2', elem: 20, sig: null }
+    }
+  });
+  assert.equal(resNonEmpty.ok, true);
+  assert.equal(resNonEmpty.error, null);
+  assert.equal(resNonEmpty.finalState.variables.l, 'n1');
+  assert.equal(resNonEmpty.finalState.variables.ult, 'n3');
+  assert.deepEqual(resNonEmpty.finalState.listOrder, ['n1', 'n2', 'n3']);
+  assert.deepEqual(resNonEmpty.finalState.orphanNodes, []);
+  assert.equal(resNonEmpty.finalState.hasCycle, false);
+  assert.equal(resNonEmpty.finalState.heap.n3.elem, 30);
+  assert.equal(resNonEmpty.finalState.heap.n3.sig, null);
+  assert.equal(resNonEmpty.finalState.heap.n3.sigAssigned, true);
+});
+
+test('TASK-001: soporta for..to dimL - 1 y dispose(act) en eliminación de vector y lista', () => {
+  const eliminarPosVector = `procedure eliminarPos(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  ok := false;
+  if (pos >= 1) and (pos <= dimL) then
+  begin
+    for i := pos to dimL - 1 do
+      v[i] := v[i + 1];
+    dimL := dimL - 1;
+    ok := true;
+  end;
+end;`;
+  const resVecDel = simulatePascal(eliminarPosVector, {
+    args: { diml: 4, pos: 2, ok: false },
+    vector: { values: [10, 20, 30, 40, null], dimF: 5 }
+  });
+  assert.equal(resVecDel.ok, true);
+  assert.equal(resVecDel.finalState.variables.ok, true);
+  assert.equal(resVecDel.finalState.variables.diml, 3);
+  assert.deepEqual(resVecDel.finalState.vector.slice(0, 3), [10, 30, 40]);
+
+  const eliminarLista = `procedure eliminarElem(var l: lista; d: integer; var ok: boolean);
+var
+  act, ant: lista;
+begin
+  ok := false;
+  act := l;
+  ant := nil;
+  while (act <> nil) and (act^.elem <> d) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    if (act = l) then
+      l := act^.sig
+    else
+      ant^.sig := act^.sig;
+    dispose(act);
+    ok := true;
+  end;
+end;`;
+  const resListDel = simulatePascal(eliminarLista, {
+    args: { l: 'n1', d: 25, ok: false },
+    heap: makeSortedListHeap().heap
+  });
+  assert.equal(resListDel.ok, true);
+  assert.equal(resListDel.finalState.variables.ok, true);
+  assert.deepEqual(resListDel.finalState.listOrder, ['n1', 'n3']);
+  assert.equal(resListDel.finalState.heap.n2.freed, true);
+  assert.deepEqual(resListDel.finalState.orphanNodes, []);
+});

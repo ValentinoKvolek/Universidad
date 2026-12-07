@@ -119,6 +119,17 @@ function normalizeVectorInput(rawVec) {
   return null;
 }
 
+function normalizeInitialHeapNode(id, item) {
+  return {
+    ...deepClone(item),
+    id,
+    sig: item.sig !== undefined ? item.sig : null,
+    sigAssigned: item.sigAssigned !== undefined ? Boolean(item.sigAssigned) : true,
+    freed: Boolean(item.freed),
+    isNew: Boolean(item.isNew)
+  };
+}
+
 function normalizeInitialHeap(rawHeap) {
   const heap = {};
   let maxIdNum = 0;
@@ -140,13 +151,7 @@ function normalizeInitialHeap(rawHeap) {
       }
       const id = String(item.id);
       trackId(id);
-      heap[id] = {
-        ...deepClone(item),
-        id,
-        sig: item.sig !== undefined ? item.sig : null,
-        freed: Boolean(item.freed),
-        isNew: Boolean(item.isNew)
-      };
+      heap[id] = normalizeInitialHeapNode(id, item);
     }
   } else if (rawHeap && typeof rawHeap === 'object') {
     for (const [key, item] of Object.entries(rawHeap)) {
@@ -155,13 +160,7 @@ function normalizeInitialHeap(rawHeap) {
       }
       const id = item.id !== undefined ? String(item.id) : String(key);
       trackId(id);
-      heap[id] = {
-        ...deepClone(item),
-        id,
-        sig: item.sig !== undefined ? item.sig : null,
-        freed: Boolean(item.freed),
-        isNew: Boolean(item.isNew)
-      };
+      heap[id] = normalizeInitialHeapNode(id, item);
     }
   }
 
@@ -319,6 +318,7 @@ function analyzeHeapStructure(heap, headId, reachableRootIds) {
     }
     clonedNode.id = id;
     clonedNode.sig = node.sig !== undefined ? node.sig : null;
+    clonedNode.sigAssigned = node.sigAssigned !== undefined ? Boolean(node.sigAssigned) : true;
     clonedNode.freed = Boolean(node.freed);
     clonedNode.isNew = Boolean(node.isNew);
     clonedNode.isOrphan = isOrphan;
@@ -472,6 +472,9 @@ export function simulatePascal(code, initialState = {}, options = {}) {
   let modifiedVectorIndex = null;
 
   function isPointerVar(varName) {
+    if (constantNames.has(varName)) {
+      return false;
+    }
     const normType = declaredTypes[varName];
     if (isPointerType(normType)) {
       return true;
@@ -493,6 +496,30 @@ export function simulatePascal(code, initialState = {}, options = {}) {
       }
     }
     return callerVector;
+  }
+
+  // 4. Inyectar constantes globales (sin sobreescribir parámetros, variables locales ni retorno)
+  const constantNames = new Set();
+  if (safeInitial.constants && typeof safeInitial.constants === 'object' && !Array.isArray(safeInitial.constants)) {
+    for (const [rawConstName, rawConstVal] of Object.entries(safeInitial.constants)) {
+      if (rawConstVal === undefined) {
+        continue;
+      }
+      const cName = rawConstName.toLowerCase();
+      if (!hasOwn(env, cName)) {
+        env[cName] = deepClone(rawConstVal);
+        constantNames.add(cName);
+      }
+    }
+  }
+
+  const activeVectorForConst = getActiveVectorObject();
+  if (activeVectorForConst && !hasOwn(env, 'dimf')) {
+    const fallbackDimF = safeInitial.dimF ?? activeVectorForConst.dimF;
+    if (fallbackDimF !== undefined && fallbackDimF !== null) {
+      env.dimf = fallbackDimF;
+      constantNames.add('dimf');
+    }
   }
 
   function buildVectorSnapshot(vecObj) {
@@ -900,6 +927,13 @@ export function simulatePascal(code, initialState = {}, options = {}) {
           `Error en tiempo de ejecución en la línea ${line}: variable '${node.name}' no declarada.`
         );
       }
+      if (constantNames.has(node.normalizedName)) {
+        throw new SimulationAbortError(
+          'runtime',
+          line,
+          `Error en tiempo de ejecución en la línea ${line}: no se puede modificar la constante '${node.name}'.`
+        );
+      }
       return {
         get: () => env[node.normalizedName],
         set: (val) => {
@@ -932,17 +966,28 @@ export function simulatePascal(code, initialState = {}, options = {}) {
         set: (val) => {
           if (val && typeof val === 'object' && !Array.isArray(val)) {
             const cloned = deepClone(val);
+            const hasExplicitSig = hasOwn(cloned, 'sig');
+            const clonedSigAssigned = hasOwn(cloned, 'sigAssigned') ? Boolean(cloned.sigAssigned) : hasExplicitSig;
             delete cloned.id;
             delete cloned.freed;
             delete cloned.isNew;
+            delete cloned.sigAssigned;
             for (const existingKey of Object.keys(heapNode)) {
-              if (existingKey !== 'id' && existingKey !== 'freed' && existingKey !== 'isNew') {
+              if (
+                existingKey !== 'id' &&
+                existingKey !== 'freed' &&
+                existingKey !== 'isNew' &&
+                existingKey !== 'sigAssigned'
+              ) {
                 delete heapNode[existingKey];
               }
             }
             Object.assign(heapNode, cloned);
             if (!hasOwn(heapNode, 'sig')) {
               heapNode.sig = null;
+            }
+            if (hasExplicitSig) {
+              heapNode.sigAssigned = clonedSigAssigned;
             }
           } else {
             heapNode.value = val;
@@ -954,9 +999,11 @@ export function simulatePascal(code, initialState = {}, options = {}) {
 
     if (node.type === 'FieldAccess') {
       let containerObj;
+      let isHeapNodeTarget = false;
       if (node.object.type === 'Dereference') {
         const ptrVal = evaluate(node.object.expression);
         containerObj = resolvePointerNode(ptrVal, line);
+        isHeapNodeTarget = true;
       } else if (
         node.object.type === 'FieldAccess' ||
         node.object.type === 'Identifier' ||
@@ -1006,6 +1053,9 @@ export function simulatePascal(code, initialState = {}, options = {}) {
         get: () => (hasOwn(containerObj, key) ? containerObj[key] : UNINITIALIZED),
         set: (val) => {
           containerObj[key] = val;
+          if (isHeapNodeTarget && key.toLowerCase() === 'sig') {
+            containerObj.sigAssigned = true;
+          }
         },
         label: `.${node.field}`
       };
@@ -1069,6 +1119,7 @@ export function simulatePascal(code, initialState = {}, options = {}) {
       heap[newId] = {
         id: newId,
         sig: null,
+        sigAssigned: false,
         freed: false,
         isNew: true
       };
