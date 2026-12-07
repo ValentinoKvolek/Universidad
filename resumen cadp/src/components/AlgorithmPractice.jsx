@@ -23,7 +23,22 @@ import {
 import PracticeVisualArena from './PracticeVisualArena.jsx';
 
 export const COMPLETED_STORAGE_KEY = 'cadp_practice_completed_v1';
+export const CATEGORY_FILTERS = ['Todos', 'Listas', 'Vectores', 'Patrones'];
 const PLAYBACK_INTERVAL_MS = 1200;
+
+export function matchesChallengeCategory(challenge, categoryFilter) {
+  if (!categoryFilter || categoryFilter === 'Todos') {
+    return true;
+  }
+  if (categoryFilter === 'Patrones') {
+    return Boolean(challenge?.category?.startsWith('Patrones'));
+  }
+  return challenge?.category === categoryFilter;
+}
+
+export function filterPracticeChallenges(categoryFilter, challenges = PRACTICE_CHALLENGES) {
+  return challenges.filter((challenge) => matchesChallengeCategory(challenge, categoryFilter));
+}
 
 const DIAGNOSTIC_TYPE_MAP = {
   syntax: {
@@ -171,12 +186,21 @@ function buildInitialDrafts() {
  * Crea el estado inicial del modo práctica de algoritmos.
  * @param {string} [initialAlgoId] Algoritmo seleccionado inicialmente.
  * @param {string[]} [completedIds] Lista inicial de algoritmos completados.
+ * @param {string} [initialCategory] Filtro inicial por categoría.
  * @returns {Object}
  */
-export function createInitialPracticeState(initialAlgoId, completedIds = []) {
+export function createInitialPracticeState(
+  initialAlgoId,
+  completedIds = [],
+  initialCategory = 'Todos'
+) {
   const validChallenge = getChallengeById(initialAlgoId) || PRACTICE_CHALLENGES[0];
+  const validCategory = CATEGORY_FILTERS.includes(initialCategory)
+    ? initialCategory
+    : 'Todos';
   return {
     selectedAlgoId: validChallenge.id,
+    categoryFilter: validCategory,
     draftsByAlgo: buildInitialDrafts(),
     resultsByAlgo: {},
     selectedTestIdByAlgo: {},
@@ -214,6 +238,16 @@ export function practiceReducer(state, action) {
         selectedAlgoId: challenge.id,
         isPlaying: false,
         confirmSolution: false
+      };
+    }
+
+    case 'SET_CATEGORY': {
+      const nextCategory = CATEGORY_FILTERS.includes(action.category)
+        ? action.category
+        : 'Todos';
+      return {
+        ...state,
+        categoryFilter: nextCategory
       };
     }
 
@@ -876,6 +910,10 @@ export function PracticeView({
   };
 
   const pascalFileName = getPascalFileName(challenge);
+  const activeCategory = CATEGORY_FILTERS.includes(state.categoryFilter)
+    ? state.categoryFilter
+    : 'Todos';
+  const filteredChallenges = filterPracticeChallenges(activeCategory);
 
   return (
     <div className="space-y-5">
@@ -888,7 +926,7 @@ export function PracticeView({
               <span>Modo Práctica: Programá y Simulá en Pascal</span>
             </h2>
             <p className="text-zinc-400 text-xs sm:text-sm mt-1 leading-relaxed">
-              Elegí uno de los 5 algoritmos canónicos, escribí tu procedimiento y validalo frente al caso principal y los casos borde de examen.
+              Elegí uno de los {PRACTICE_CHALLENGES.length} algoritmos canónicos, escribí tu procedimiento y validalo frente al caso principal y los casos borde de examen.
             </p>
           </div>
           <div className="px-3 py-1.5 rounded-md bg-lab-inset border border-white/[0.08] text-xs font-mono tabular-nums text-zinc-300 self-start lg:self-auto shrink-0">
@@ -899,34 +937,66 @@ export function PracticeView({
           </div>
         </div>
 
-        {/* 5 Canonical Algorithm Selector Pills */}
-        <div className="flex flex-wrap gap-2 pt-4 border-t border-white/[0.08]">
-          {PRACTICE_CHALLENGES.map((item) => {
-            const isSelected = item.id === challenge.id;
-            const isCompleted = state.completedIds.includes(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectAlgorithm(item.id)}
-                aria-pressed={isSelected}
-                data-completed={isCompleted ? 'true' : 'false'}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium lab-transition lab-focus flex items-center gap-2 border ${
-                  isSelected
-                    ? 'bg-lab-elevated border-blue-500/50 text-zinc-100 shadow-lab-highlight'
-                    : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {isCompleted && (
-                  <CheckCircle2
-                    aria-label="Completado"
-                    className="w-3.5 h-3.5 shrink-0 text-emerald-400"
-                  />
-                )}
-                <span>{item.title}</span>
-              </button>
-            );
-          })}
+        {/* Category Filter & Canonical Algorithm Selector Pills */}
+        <div className="pt-4 border-t border-white/[0.08] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              role="group"
+              aria-label="Filtrar desafíos por categoría"
+              className="inline-flex flex-wrap items-center gap-1.5"
+            >
+              {CATEGORY_FILTERS.map((category) => {
+                const isActive = activeCategory === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => dispatch({ type: 'SET_CATEGORY', category })}
+                    aria-pressed={isActive}
+                    className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium border lab-transition lab-focus ${
+                      isActive
+                        ? 'bg-lab-elevated border-blue-500/40 text-zinc-100 shadow-lab-highlight'
+                        : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {category}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="text-[11px] font-mono tabular-nums text-zinc-500">
+              {filteredChallenges.length} de {PRACTICE_CHALLENGES.length} desafíos
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {filteredChallenges.map((item) => {
+              const isSelected = item.id === challenge.id;
+              const isCompleted = state.completedIds.includes(item.id);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectAlgorithm(item.id)}
+                  aria-pressed={isSelected}
+                  data-completed={isCompleted ? 'true' : 'false'}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium lab-transition lab-focus flex items-center gap-2 border ${
+                    isSelected
+                      ? 'bg-lab-elevated border-blue-500/50 text-zinc-100 shadow-lab-highlight'
+                      : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {isCompleted && (
+                    <CheckCircle2
+                      aria-label="Completado"
+                      className="w-3.5 h-3.5 shrink-0 text-emerald-400"
+                    />
+                  )}
+                  <span>{item.title}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Challenge Prompt & Helper Action Buttons */}
@@ -1169,13 +1239,18 @@ export function PracticeView({
 
 /**
  * Componente principal del modo "Practicar Algoritmo".
- * @param {{ selectedAlgoId?: string, onSelectAlgoId?: (algoId: string) => void }} props
+ * @param {{ selectedAlgoId?: string, onSelectAlgoId?: (algoId: string) => void, initialCategory?: string }} props
  */
-export default function AlgorithmPractice({ selectedAlgoId, onSelectAlgoId }) {
+export default function AlgorithmPractice({
+  selectedAlgoId,
+  onSelectAlgoId,
+  initialCategory = 'Todos'
+}) {
   const [state, dispatch] = useReducer(
     practiceReducer,
-    selectedAlgoId,
-    (initialId) => createInitialPracticeState(initialId, readCompletedAlgorithms())
+    { initialAlgoId: selectedAlgoId, initialCategory },
+    ({ initialAlgoId: initId, initialCategory: initCat }) =>
+      createInitialPracticeState(initId, readCompletedAlgorithms(), initCat)
   );
 
   const activeAlgoId =

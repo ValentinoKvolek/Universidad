@@ -538,3 +538,92 @@ test('AC4 - Usa exclusivamente colores Tailwind de la paleta lab/zinc/slate/blue
   assert.match(source, /lab-dot-grid/);
   assert.match(source, /tabular-nums/);
 });
+
+test('AC1 - LinkedListArena renderiza puntero ult diferenciado en nodo, compartiendo nodo con l/nue, y como ult = nil o sin inicializar', async () => {
+  const PracticeVisualArena = await loadPracticeVisualArena();
+  const challenge = getChallengeById('agregar-atras');
+
+  // 1) Caso principal: ult apunta a nodo de la lista mientras nue está en Heap, y luego ult = nue
+  const mainSim = simulatePascal(challenge.solutionCode, challenge.mainTest.initialState);
+  assert.equal(mainSim.ok, true);
+
+  const heapStep = mainSim.steps.find(
+    (s) => typeof s.pointers?.ult === 'string' && typeof s.pointers?.nue === 'string' && !s.listOrder.includes(s.pointers.nue)
+  );
+  assert.ok(heapStep, 'Debe existir un paso con ult en lista y nue en Heap');
+  const htmlHeap = renderArena(PracticeVisualArena, { step: heapStep, kind: 'list' });
+  assert.match(htmlHeap, />ult</);
+  assert.match(htmlHeap, />nue</);
+  assert.match(htmlHeap, /border-red-500\/60/);
+  assert.match(htmlHeap, /overflow-x-auto/);
+
+  const finalStep = mainSim.steps[mainSim.steps.length - 1];
+  const htmlFinal = renderArena(PracticeVisualArena, { step: finalStep, kind: 'list' });
+  assert.match(htmlFinal, />ult</);
+  assert.match(htmlFinal, />nue</);
+
+  // 2) Caso lista vacía: ult = nil al inicio, y luego l/ult/nue compartiendo el mismo nodo
+  const emptyTest = challenge.edgeTests.find((t) => t.id === 'edge-empty');
+  assert.ok(emptyTest);
+  const emptySim = simulatePascal(challenge.solutionCode, emptyTest.initialState);
+  assert.equal(emptySim.ok, true);
+
+  const htmlEmptyStart = renderArena(PracticeVisualArena, { step: emptySim.steps[0], kind: 'list' });
+  assert.match(htmlEmptyStart, />L</);
+  assert.match(htmlEmptyStart, />ult</);
+  assert.match(htmlEmptyStart, />nil</);
+
+  const emptyFinal = emptySim.steps[emptySim.steps.length - 1];
+  assert.equal(emptyFinal.pointers.l, emptyFinal.pointers.ult);
+  const htmlSharedNode = renderArena(PracticeVisualArena, { step: emptyFinal, kind: 'list' });
+  assert.match(htmlSharedNode, />L</);
+  assert.match(htmlSharedNode, />ult</);
+  assert.match(htmlSharedNode, />nue</);
+
+  // 3) Puntero ult sin inicializar
+  const uninitHtml = renderArena(PracticeVisualArena, {
+    step: {
+      stepIndex: 0,
+      line: 4,
+      explanation: 'Puntero ult sin inicializar.',
+      error: null,
+      heap: {},
+      listOrder: [],
+      pointers: { l: null, ult: undefined },
+      vector: null,
+      variables: {},
+      output: []
+    },
+    kind: 'list'
+  });
+  assert.match(uninitHtml, />ult</);
+  assert.match(uninitHtml, /sin inicializar/);
+});
+
+test('AC1 - VectorArena y VariablesStrip renderizan i y pos diferenciados junto con ok, valor, dimL y dimF', async () => {
+  const PracticeVisualArena = await loadPracticeVisualArena();
+
+  for (const id of ['vector-insertar-ordenado', 'vector-eliminar-posicion']) {
+    const challenge = getChallengeById(id);
+    const sim = simulatePascal(challenge.solutionCode, challenge.mainTest.initialState);
+    assert.equal(sim.ok, true);
+
+    const loopStep = sim.steps.find(
+      (s) => Number.isInteger(s.variables?.i) && Number.isInteger(s.variables?.pos)
+    );
+    assert.ok(loopStep, `${id} debe tener un paso con i y pos definidos`);
+
+    const html = renderArena(PracticeVisualArena, { step: loopStep, kind: 'vector' });
+    assert.match(html, />pos</);
+    assert.match(html, />i</);
+    assert.match(html, /dimL/);
+    assert.match(html, /dimF/);
+    assert.match(html, /ok:/);
+    assert.match(html, /dimL:/);
+    assert.match(html, /dimF:/);
+    assert.match(html, /overflow-x-auto/);
+    // i y pos deben usar clases de borde diferenciadas sobre las celdas
+    assert.match(html, /border-blue-500\/70/);
+    assert.match(html, /border-amber-500\/70/);
+  }
+});

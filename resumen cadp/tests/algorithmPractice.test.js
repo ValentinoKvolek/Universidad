@@ -556,3 +556,74 @@ test('AC1/AC2/AC3 - Estética IDE oscura (lab-panel, lab-elevated, lab-inset, ha
   assert.doesNotMatch(htmlErr, /\bslate-\d+/);
   assert.doesNotMatch(htmlErr, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
 });
+
+test('AC2 - Filtro por categoría (Todos, Listas, Vectores, Patrones), 10 desafíos y contador Completados: X/10', async () => {
+  const {
+    default: AlgorithmPractice,
+    PracticeView,
+    CATEGORY_FILTERS,
+    filterPracticeChallenges,
+    createInitialPracticeState,
+    practiceReducer
+  } = await loadModule();
+
+  assert.deepEqual(CATEGORY_FILTERS, ['Todos', 'Listas', 'Vectores', 'Patrones']);
+  assert.equal(PRACTICE_CHALLENGES.length, 10);
+  assert.equal(filterPracticeChallenges('Todos').length, 10);
+  assert.equal(filterPracticeChallenges('Listas').length, 5);
+  assert.equal(filterPracticeChallenges('Vectores').length, 4);
+  assert.equal(filterPracticeChallenges('Patrones').length, 1);
+  assert.equal(filterPracticeChallenges('Patrones')[0].id, 'corte-de-control');
+
+  // Reducer: SET_CATEGORY actualiza categoryFilter sin perder selectedAlgoId ni borradores
+  let state = createInitialPracticeState('agregar-atras', ['insertar-ordenado', 'agregar-atras']);
+  assert.equal(state.categoryFilter, 'Todos');
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId: 'agregar-atras',
+    code: 'procedure custom; begin end;'
+  });
+  state = practiceReducer(state, { type: 'SET_CATEGORY', category: 'Vectores' });
+  assert.equal(state.categoryFilter, 'Vectores');
+  assert.equal(state.selectedAlgoId, 'agregar-atras');
+  assert.equal(state.draftsByAlgo['agregar-atras'], 'procedure custom; begin end;');
+  state = practiceReducer(state, { type: 'SET_CATEGORY', category: 'Invalida' });
+  assert.equal(state.categoryFilter, 'Todos');
+
+  // Render por defecto ('Todos'): muestra los 4 filtros, los 10 desafíos, texto dinámico y contador X/10
+  const htmlAll = renderPractice(AlgorithmPractice);
+  assert.match(htmlAll, /role="group"[^>]*aria-label="Filtrar desafíos por categoría"/);
+  assert.match(htmlAll, /Elegí uno de los 10 algoritmos canónicos/);
+  assert.match(htmlAll, /Completados:\s*<strong[^>]*>0\/10<\/strong>/);
+  for (const cat of CATEGORY_FILTERS) {
+    assert.ok(htmlAll.includes(`>${cat}</button>`), `Debe mostrar botón de filtro ${cat}`);
+  }
+  for (const challenge of PRACTICE_CHALLENGES) {
+    assert.ok(htmlAll.includes(challenge.title), `Bajo Todos debe mostrar ${challenge.title}`);
+  }
+
+  // Contador Completados: 2/10 cuando hay 2 completados
+  const htmlCompletedCount = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: state.selectedAlgoId,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlCompletedCount, /Completados:\s*<strong[^>]*>2\/10<\/strong>/);
+
+  // Filtrar por Listas, Vectores y Patrones
+  for (const cat of ['Listas', 'Vectores', 'Patrones']) {
+    const htmlCat = renderPractice(AlgorithmPractice, { initialCategory: cat });
+    const expectedIds = new Set(filterPracticeChallenges(cat).map((c) => c.id));
+    for (const challenge of PRACTICE_CHALLENGES) {
+      const hasButton = htmlCat.includes(`<span>${challenge.title}</span></button>`);
+      if (expectedIds.has(challenge.id)) {
+        assert.ok(hasButton, `Con filtro '${cat}' debe mostrar '${challenge.title}'`);
+      } else {
+        assert.ok(!hasButton, `Con filtro '${cat}' no debe mostrar píldora '${challenge.title}'`);
+      }
+    }
+    assert.doesNotMatch(htmlCat, /\bslate-\d+/);
+    assert.doesNotMatch(htmlCat, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+  }
+});

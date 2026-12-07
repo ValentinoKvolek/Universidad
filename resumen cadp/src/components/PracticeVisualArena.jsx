@@ -15,6 +15,7 @@ const POINTER_STYLES = {
   act: 'bg-blue-500/20 text-blue-300 border-blue-500/60',
   ant: 'bg-amber-500/20 text-amber-300 border-amber-500/60',
   nue: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60',
+  ult: 'bg-red-500/20 text-red-300 border-red-500/60',
   aux: 'bg-red-500/20 text-red-300 border-red-500/60'
 };
 
@@ -22,9 +23,34 @@ const VECTOR_INDEX_VARS = [
   { key: 'pri', label: 'pri', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/70' },
   { key: 'medio', label: 'medio', style: 'bg-amber-500/20 text-amber-300 border-amber-500/70' },
   { key: 'ult', label: 'ult', style: 'bg-red-500/15 text-red-300 border-red-500/70' },
-  { key: 'pos', label: 'pos', style: 'bg-blue-500/15 text-blue-300 border-blue-500/70' },
-  { key: 'i', label: 'i', style: 'bg-lab-elevated text-zinc-200 border-white/[0.15]' }
+  { key: 'pos', label: 'pos', style: 'bg-blue-500/20 text-blue-300 border-blue-500/70' },
+  { key: 'i', label: 'i', style: 'bg-amber-500/20 text-amber-300 border-amber-500/70' }
 ];
+
+const VARIABLE_DISPLAY_NAMES = {
+  diml: 'dimL',
+  dimf: 'dimF',
+  cantelim: 'cantElim',
+  actualcategoria: 'actualCategoria',
+  totalcategoria: 'totalCategoria',
+  totalgeneral: 'totalGeneral'
+};
+
+function formatVariableName(name) {
+  return VARIABLE_DISPLAY_NAMES[name.toLowerCase()] || name;
+}
+
+function getVariableValue(variables, targetKey) {
+  if (!variables || typeof variables !== 'object') {
+    return undefined;
+  }
+  if (targetKey in variables) {
+    return variables[targetKey];
+  }
+  const lower = targetKey.toLowerCase();
+  const matchedKey = Object.keys(variables).find((k) => k.toLowerCase() === lower);
+  return matchedKey ? variables[matchedKey] : undefined;
+}
 
 const ERROR_TYPE_LABELS = {
   runtime: 'Error de Ejecución',
@@ -303,6 +329,7 @@ function LinkedListArena({ step, kind }) {
                 const isAct = ptrNames.some((p) => p.toLowerCase() === 'act');
                 const isAnt = ptrNames.some((p) => p.toLowerCase() === 'ant');
                 const isNue = ptrNames.some((p) => p.toLowerCase() === 'nue');
+                const isUlt = ptrNames.some((p) => p.toLowerCase() === 'ult');
                 const isNodeCycle = Boolean(node.isCycle);
 
                 let cardStyle = 'border-white/[0.12] bg-lab-surface text-zinc-100';
@@ -317,12 +344,15 @@ function LinkedListArena({ step, kind }) {
                 } else if (isAnt) {
                   cardStyle =
                     'border-amber-400/70 bg-amber-950/15 text-amber-100 ring-1 ring-amber-500/20';
+                } else if (isUlt) {
+                  cardStyle =
+                    'border-red-400/70 bg-red-950/15 text-zinc-100 ring-1 ring-red-400/25';
                 }
 
                 return (
                   <React.Fragment key={nodeId}>
                     <div className="relative shrink-0">
-                      <div className="absolute -top-7 left-0 right-0 flex justify-center">
+                      <div className="absolute -top-7 left-1/2 -translate-x-1/2 flex justify-center whitespace-nowrap">
                         <PointerBadgesRow names={ptrNames} />
                       </div>
                       <div
@@ -590,10 +620,11 @@ function VectorArena({ step }) {
   const isRangeError = error?.code === 'RANGE_CHECK_ERROR';
 
   const outOfRangeVars = VECTOR_INDEX_VARS.filter(({ key }) => {
-    const val = variables[key];
+    const val = getVariableValue(variables, key);
     return typeof val === 'number' && Number.isInteger(val) && (val < 1 || val > dimF);
   });
 
+  const okVal = getVariableValue(variables, 'ok');
   const cells = Array.from({ length: dimF }, (_, idx) => (idx < values.length ? values[idx] : null));
 
   return (
@@ -603,11 +634,11 @@ function VectorArena({ step }) {
           {cells.map((val, zeroIdx) => {
             const idx1 = zeroIdx + 1;
             const matchingMarkers = VECTOR_INDEX_VARS.filter(
-              ({ key }) => variables[key] === idx1
+              ({ key }) => getVariableValue(variables, key) === idx1
             );
             const isModified = vec.modifiedIndex === idx1;
             const isActive = vec.activeIndex === idx1;
-            const isMedio = variables.medio === idx1;
+            const isMedio = getVariableValue(variables, 'medio') === idx1;
             const isCellError = isRangeError && (isActive || isModified);
 
             let cellStyle = 'border-dashed border-white/[0.08] bg-lab-inset text-zinc-600';
@@ -658,18 +689,30 @@ function VectorArena({ step }) {
           <strong className="text-zinc-100 tabular-nums">{dimF}</strong>
         </span>
 
+        {typeof okVal === 'boolean' && (
+          <span
+            className={`px-2.5 py-1 rounded-md border font-semibold ${
+              okVal
+                ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+                : 'bg-red-500/10 border-red-500/40 text-red-300'
+            }`}
+          >
+            ok = {okVal ? 'true' : 'false'}
+          </span>
+        )}
+
         {isRangeError ? (
           <span className="px-2.5 py-1 rounded-md bg-red-950/60 border border-red-500 text-red-200 flex items-center gap-1.5 font-semibold">
             <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
             Fuera de rango (1..{dimF})
             {outOfRangeVars.length > 0 &&
-              `: ${outOfRangeVars.map((v) => `${v.label}=${variables[v.key]}`).join(', ')}`}
+              `: ${outOfRangeVars.map((v) => `${v.label}=${getVariableValue(variables, v.key)}`).join(', ')}`}
           </span>
         ) : (
           outOfRangeVars.length > 0 && (
             <span className="px-2.5 py-1 rounded-md bg-lab-surface border border-white/[0.1] text-zinc-300">
               Índice sin celda (1..{dimF}):{' '}
-              {outOfRangeVars.map((v) => `${v.label}=${variables[v.key]}`).join(', ')}
+              {outOfRangeVars.map((v) => `${v.label}=${getVariableValue(variables, v.key)}`).join(', ')}
             </span>
           )
         )}
@@ -695,7 +738,7 @@ function VariablesStrip({ variables }) {
             key={name}
             className="px-2.5 py-1 rounded-md bg-lab-surface border border-white/[0.08] text-xs font-mono tabular-nums flex items-center gap-1.5"
           >
-            <span className="text-zinc-400">{name}:</span>
+            <span className="text-zinc-400">{formatVariableName(name)}:</span>
             <span className={getVariableValueClass(val)}>{formatScalarValue(val)}</span>
           </div>
         ))}
