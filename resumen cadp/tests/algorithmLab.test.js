@@ -189,3 +189,169 @@ test('AC3 - Arena visual usa lab-inset + lab-dot-grid y barra de transporte debu
   assert.match(htmlVector, /dimL =/);
   assert.doesNotMatch(htmlVector, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
 });
+
+test('AC1 - Filtro rápido por categoría en modo Ver Algoritmo (Todos, Listas, Vectores, Patrones)', async () => {
+  const {
+    default: AlgorithmLab,
+    CATEGORY_FILTERS,
+    filterAlgorithms,
+    createInitialLabState,
+    labReducer
+  } = await loadModule();
+
+  assert.deepEqual(CATEGORY_FILTERS, ['Todos', 'Listas', 'Vectores', 'Patrones']);
+  assert.equal(ALGORITHMS.length, 10);
+  assert.equal(filterAlgorithms('Todos').length, 10);
+  assert.equal(filterAlgorithms('Listas').length, 5);
+  assert.equal(filterAlgorithms('Vectores').length, 4);
+  assert.equal(filterAlgorithms('Patrones').length, 1);
+  assert.equal(filterAlgorithms('Patrones')[0].id, 'corte-de-control');
+
+  // Reducer: SET_CATEGORY actualiza categoryFilter sin perder selectedAlgoId
+  let state = createInitialLabState({ initialAlgoId: 'agregar-atras' });
+  assert.equal(state.categoryFilter, 'Todos');
+  state = labReducer(state, { type: 'SET_CATEGORY', category: 'Vectores' });
+  assert.equal(state.categoryFilter, 'Vectores');
+  assert.equal(state.selectedAlgoId, 'agregar-atras');
+  state = labReducer(state, { type: 'SET_CATEGORY', category: 'Invalida' });
+  assert.equal(state.categoryFilter, 'Todos');
+
+  // Render por defecto ('Todos') muestra los 4 botones de filtro y los 10 algoritmos
+  const htmlAll = renderLab(AlgorithmLab);
+  assert.match(htmlAll, /role="group"[^>]*aria-label="Filtrar algoritmos por categoría"/);
+  for (const cat of CATEGORY_FILTERS) {
+    assert.ok(htmlAll.includes(`>${cat}</button>`), `Debe mostrar botón de filtro ${cat}`);
+  }
+  for (const algo of ALGORITHMS) {
+    assert.ok(htmlAll.includes(algo.title), `Con Todos debe listar ${algo.title}`);
+  }
+
+  // Render filtrado por 'Listas'
+  const htmlListas = renderLab(AlgorithmLab, { initialCategory: 'Listas' });
+  for (const algo of ALGORITHMS) {
+    if (algo.category === 'Listas') {
+      assert.ok(htmlListas.includes(algo.title), `Listas debe incluir ${algo.title}`);
+    } else {
+      assert.ok(!htmlListas.includes(`>${algo.title}</button>`), `Listas no debe listar botón ${algo.title}`);
+    }
+  }
+
+  // Render filtrado por 'Vectores'
+  const htmlVectores = renderLab(AlgorithmLab, { initialCategory: 'Vectores' });
+  for (const algo of ALGORITHMS) {
+    if (algo.category === 'Vectores') {
+      assert.ok(htmlVectores.includes(algo.title), `Vectores debe incluir ${algo.title}`);
+    } else {
+      assert.ok(!htmlVectores.includes(`>${algo.title}</button>`), `Vectores no debe listar botón ${algo.title}`);
+    }
+  }
+
+  // Render filtrado por 'Patrones'
+  const htmlPatrones = renderLab(AlgorithmLab, { initialCategory: 'Patrones' });
+  assert.ok(htmlPatrones.includes('Corte de Control sobre Estructuras Ordenadas'));
+  assert.ok(!htmlPatrones.includes('>Inserción Ordenada en Lista Enlazada</button>'));
+
+  // En modo Practicar Algoritmo no se muestra la barra de filtros de Ver Algoritmo
+  const htmlPractice = renderLab(AlgorithmLab, { initialMode: 'practice' });
+  assert.doesNotMatch(htmlPractice, /aria-label="Filtrar algoritmos por categoría"/);
+});
+
+test('AC2 - Todos los pasos de los 10 algoritmos renderizan sin errores con soporte completo de Heap, punteros y vectores', async () => {
+  const { default: AlgorithmLab, VectorVisualizer, LinkedListVisualizer } = await loadModule();
+
+  for (const algo of ALGORITHMS) {
+    for (let i = 0; i < algo.steps.length; i += 1) {
+      const html = renderLab(AlgorithmLab, {
+        initialMode: 'view',
+        initialAlgoId: algo.id,
+        initialStep: i
+      });
+      assert.ok(html.length > 0);
+      assert.ok(
+        html.includes(`Paso ${i + 1} de ${algo.steps.length}`),
+        `${algo.id} paso ${i} debe mostrar Paso ${i + 1} de ${algo.steps.length}`
+      );
+      assert.doesNotMatch(html, /\bslate-\d+/);
+      assert.doesNotMatch(html, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+    }
+  }
+
+  // agregar-adelante: nue en Heap (pasos 1..3)
+  const htmlAdelanteHeap = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'agregar-adelante',
+    initialStep: 2
+  });
+  assert.match(htmlAdelanteHeap, /nue \(Heap\)/);
+  assert.match(htmlAdelanteHeap, />nue</);
+
+  // agregar-atras: ult sobre nodo y nue en Heap
+  const htmlAtrasHeap = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'agregar-atras',
+    initialStep: 3
+  });
+  assert.match(htmlAtrasHeap, />ult</);
+  assert.match(htmlAtrasHeap, /nue \(Heap\)/);
+  assert.match(htmlAtrasHeap, />nue</);
+
+  // Lista vacía en agregar-atras: ult = nil y nue en Heap
+  const htmlListaVacia = renderLab(LinkedListVisualizer, {
+    algoId: 'agregar-atras',
+    step: {
+      nodes: [],
+      newNode: { val: 30, visible: true },
+      pointers: { l: null, ult: null, nue: 'newNode' }
+    }
+  });
+  assert.match(htmlListaVacia, /ult\s*=\s*nil/);
+  assert.match(htmlListaVacia, /nue \(Heap\)/);
+
+  // eliminar-uno-lista: l, ant, act y estado desconectado antes de dispose(act)
+  const htmlEliminarDetached = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'eliminar-uno-lista',
+    initialStep: 4
+  });
+  assert.match(htmlEliminarDetached, />l</);
+  assert.match(htmlEliminarDetached, />ant</);
+  assert.match(htmlEliminarDetached, />act</);
+  assert.match(htmlEliminarDetached, /desconectado/i);
+
+  // vector-insertar-ordenado: pos, i, dimL, dimF, ok y corrimiento a derecha
+  const htmlVecInsertOrd = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'vector-insertar-ordenado',
+    initialStep: 3
+  });
+  assert.match(htmlVecInsertOrd, />pos</);
+  assert.match(htmlVecInsertOrd, />i</);
+  assert.match(htmlVecInsertOrd, /dimL\s*=\s*<strong[^>]*>4<\/strong>/);
+  assert.match(htmlVecInsertOrd, /dimF\s*=\s*<strong[^>]*>6<\/strong>/);
+  assert.match(htmlVecInsertOrd, /ok\s*=\s*<strong[^>]*>false<\/strong>/);
+
+  // vector-eliminar-posicion: pos, i, dimL, dimF, ok = true en paso final
+  const htmlVecEliminarFinal = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'vector-eliminar-posicion',
+    initialStep: 4
+  });
+  assert.match(htmlVecEliminarFinal, />pos</);
+  assert.match(htmlVecEliminarFinal, /dimL\s*=\s*<strong[^>]*>3<\/strong>/);
+  assert.match(htmlVecEliminarFinal, /dimF\s*=\s*<strong[^>]*>5<\/strong>/);
+  assert.match(htmlVecEliminarFinal, /ok\s*=\s*<strong[^>]*>true<\/strong>/);
+
+  // Vector con dimL = 0 debe seguir mostrando dimL = 0 y dimF
+  const htmlDimLZero = renderLab(VectorVisualizer, {
+    algoId: 'vector-insertar-ordenado',
+    step: {
+      vector: [null, null, null, null],
+      dimL: 0,
+      ok: false,
+      pointers: { pos: 0 }
+    }
+  });
+  assert.match(htmlDimLZero, /dimL\s*=\s*<strong[^>]*>0<\/strong>/);
+  assert.match(htmlDimLZero, /dimF\s*=\s*<strong[^>]*>4<\/strong>/);
+  assert.match(htmlDimLZero, />pos</);
+});

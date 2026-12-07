@@ -24,29 +24,55 @@ export const LAB_MODES = {
   PRACTICE: 'practice'
 };
 
+export const CATEGORY_FILTERS = ['Todos', 'Listas', 'Vectores', 'Patrones'];
+
+export function matchesAlgorithmCategory(algo, categoryFilter) {
+  if (!categoryFilter || categoryFilter === 'Todos') {
+    return true;
+  }
+  if (categoryFilter === 'Patrones') {
+    return Boolean(algo?.category?.startsWith('Patrones'));
+  }
+  return algo?.category === categoryFilter;
+}
+
+export function filterAlgorithms(categoryFilter, algorithms = ALGORITHMS) {
+  return algorithms.filter((algo) => matchesAlgorithmCategory(algo, categoryFilter));
+}
+
 /**
  * Crea el estado inicial del laboratorio de algoritmos.
- * @param {{ initialMode?: string, initialAlgoId?: string }} [options]
+ * @param {{ initialMode?: string, initialAlgoId?: string, initialCategory?: string, initialStep?: number }} [options]
  */
 export function createInitialLabState({
   initialMode = LAB_MODES.VIEW,
-  initialAlgoId
+  initialAlgoId,
+  initialCategory = 'Todos',
+  initialStep = 0
 } = {}) {
   const validMode =
     initialMode === LAB_MODES.PRACTICE ? LAB_MODES.PRACTICE : LAB_MODES.VIEW;
   const validAlgo =
-    ALGORITHMS.find((a) => a.id === initialAlgoId)?.id || ALGORITHMS[0].id;
+    ALGORITHMS.find((a) => a.id === initialAlgoId) || ALGORITHMS[0];
+  const validCategory = CATEGORY_FILTERS.includes(initialCategory)
+    ? initialCategory
+    : 'Todos';
+  const maxStep = Math.max(0, validAlgo.steps.length - 1);
+  const clampedStep = Number.isInteger(initialStep)
+    ? Math.max(0, Math.min(maxStep, initialStep))
+    : 0;
 
   return {
     mode: validMode,
-    selectedAlgoId: validAlgo,
-    currentStep: 0,
+    selectedAlgoId: validAlgo.id,
+    categoryFilter: validCategory,
+    currentStep: clampedStep,
     isPlaying: false
   };
 }
 
 /**
- * Reducer para coordinar modo, algoritmo seleccionado y reproducción del visualizador.
+ * Reducer para coordinar modo, filtro, algoritmo seleccionado y reproducción del visualizador.
  */
 export function labReducer(state, action) {
   switch (action.type) {
@@ -60,6 +86,19 @@ export function labReducer(state, action) {
         ...state,
         mode: nextMode,
         isPlaying: false
+      };
+    }
+
+    case 'SET_CATEGORY': {
+      const nextCategory = CATEGORY_FILTERS.includes(action.category)
+        ? action.category
+        : 'Todos';
+      if (nextCategory === state.categoryFilter) {
+        return state;
+      }
+      return {
+        ...state,
+        categoryFilter: nextCategory
       };
     }
 
@@ -175,7 +214,8 @@ function LinkedListNode({
   value,
   tags = [],
   variant = 'default',
-  sigHighlight = false
+  sigHighlight = false,
+  statusBadge = null
 }) {
   const boxStyles = {
     default: 'border-white/[0.14] bg-lab-surface text-zinc-100',
@@ -188,7 +228,7 @@ function LinkedListNode({
 
   return (
     <div className="relative shrink-0">
-      <div className="absolute -top-6 left-0 right-0 flex justify-center gap-1">
+      <div className="absolute -top-6 left-1/2 -translate-x-1/2 flex justify-center gap-1 whitespace-nowrap">
         {tags.map((tag) => (
           <PointerTag key={tag.label} label={tag.label} tone={tag.tone} />
         ))}
@@ -213,6 +253,13 @@ function LinkedListNode({
           ^sig
         </div>
       </div>
+      {statusBadge && (
+        <div className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap">
+          <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-[10px] font-mono font-semibold text-red-300">
+            {statusBadge}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -252,18 +299,286 @@ function NilTerminator() {
   );
 }
 
+/**
+ * Visualizador genérico de listas enlazadas (soporta L, ult, nue en Heap, ant, act, aux y nodos desconectados).
+ */
+export function LinkedListVisualizer({ algoId, step }) {
+  if (!step?.nodes) {
+    return null;
+  }
+
+  const pointers = step.pointers || {};
+  const hasUltNil = 'ult' in pointers && pointers.ult === null;
+  const hasAnyStatusBadge = step.nodes.some((n) => n.isDetached || n.isDupe);
+
+  return (
+    <div className="w-fit min-w-full m-auto flex flex-col items-center gap-5 py-4 px-2">
+      <div
+        className={`flex items-center justify-center gap-2.5 ${
+          hasAnyStatusBadge ? 'pb-4' : ''
+        }`}
+      >
+        <HeadPointerL pointsToNil={pointers.l === null} />
+        <ArrowRight className="w-4 h-4 text-zinc-500 shrink-0" aria-hidden="true" />
+
+        {step.nodes.map((node, idx) => {
+          const isHeadHere = pointers.l === node.id;
+          const isAnt = pointers.ant === node.id;
+          const isAct = pointers.act === node.id;
+          const isUlt = pointers.ult === node.id;
+          const isNue = pointers.nue === node.id;
+          const isAux = pointers.aux === node.id;
+
+          const tags = [];
+          if (isHeadHere) tags.push({ label: 'l', tone: 'emerald' });
+          if (isAnt) tags.push({ label: 'ant', tone: 'amber' });
+          if (isAct) tags.push({ label: 'act', tone: 'blue' });
+          if (isUlt) tags.push({ label: 'ult', tone: 'amber' });
+          if (isNue) tags.push({ label: 'nue', tone: 'emerald' });
+          if (isAux) tags.push({ label: 'aux', tone: 'red' });
+
+          const variant =
+            node.isDupe || node.isDetached
+              ? 'error'
+              : isNue && (step.connectNueL || step.connectUltNue) && !node.done
+              ? 'emerald'
+              : isAct || node.active
+              ? 'active'
+              : node.done
+              ? 'done'
+              : 'default';
+
+          const statusBadge = node.isDetached
+            ? 'desconectado'
+            : node.isDupe
+            ? 'duplicado'
+            : null;
+
+          const nextNode = step.nodes[idx + 1];
+          const arrowProps =
+            step.connectUltNue && isUlt
+              ? { label: 'ult^.sig', tone: 'emerald' }
+              : nextNode?.isDetached
+              ? { label: 'saltea', tone: 'amber' }
+              : {};
+
+          return (
+            <React.Fragment key={node.id ?? idx}>
+              <LinkedListNode
+                value={node.val}
+                tags={tags}
+                variant={variant}
+                sigHighlight={Boolean(step.connectUltNue && isUlt)}
+                statusBadge={statusBadge}
+              />
+              {idx < step.nodes.length - 1 && <LinkArrow {...arrowProps} />}
+            </React.Fragment>
+          );
+        })}
+
+        <NilTerminator />
+      </div>
+
+      {hasUltNil && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono tabular-nums">
+          <span className="px-2.5 py-1 rounded bg-lab-surface border border-amber-500/35 text-amber-300">
+            ult = nil
+          </span>
+        </div>
+      )}
+
+      {step.newNode?.visible && (
+        <div className="mt-2 flex flex-col items-center">
+          {step.connectNueL ? (
+            <div className="mb-7 flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/35 text-emerald-300 text-xs font-mono">
+              <span>nue^.sig → l</span>
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+            </div>
+          ) : (
+            <span className="text-[11px] font-mono font-semibold text-amber-300 mb-7">
+              nue (Heap)
+            </span>
+          )}
+          <div className="flex items-center gap-2">
+            <LinkedListNode
+              value={step.newNode.val}
+              tags={
+                pointers.nue === 'newNode' || !pointers.nue
+                  ? [{ label: 'nue', tone: 'emerald' }]
+                  : []
+              }
+              variant={step.connectNueL ? 'emerald' : 'amber'}
+              sigHighlight={step.newNode.sig !== undefined}
+            />
+            {step.newNode.sig === null && <NilTerminator />}
+          </div>
+        </div>
+      )}
+
+      {algoId === 'corte-de-control' && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono tabular-nums">
+          <span className="px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08] text-zinc-300">
+            actualCat:{' '}
+            <strong className="text-blue-400">
+              {pointers.actualCat ?? 'nil'}
+            </strong>
+          </span>
+          <span className="px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08] text-zinc-300">
+            totalCat:{' '}
+            <strong className="text-amber-300">
+              ${pointers.subtotal ?? 0}
+            </strong>
+          </span>
+          <span className="px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08] text-zinc-300">
+            totalGen:{' '}
+            <strong className="text-emerald-400">
+              ${pointers.totalGen ?? 0}
+            </strong>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Visualizador de vectores 1-indexed con soporte para dimL = 0, pos, i, ok/exito y corrimientos.
+ */
+export function VectorVisualizer({ algoId, step }) {
+  if (!step?.vector) {
+    return null;
+  }
+
+  const pointers = step.pointers || {};
+  const hasDimL = step.dimL !== undefined && step.dimL !== null;
+  const okValue = step.ok ?? pointers.ok ?? step.exito ?? pointers.exito;
+  const hasOk = okValue !== undefined && okValue !== null;
+  const okLabel =
+    step.exito !== undefined || pointers.exito !== undefined ? 'exito' : 'ok';
+
+  const hasShiftI = pointers.i !== undefined && pointers.i !== null;
+  const isShiftLeft =
+    hasShiftI &&
+    (algoId === 'vector-eliminar-posicion' || step.shiftDirection === 'left');
+  const isShiftRight =
+    hasShiftI &&
+    !isShiftLeft &&
+    (algoId === 'vector-insertar-corrimiento' ||
+      algoId === 'vector-insertar-ordenado' ||
+      step.shiftDirection === 'right');
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-wrap justify-center gap-1.5 p-2.5 bg-lab-surface border border-white/[0.08] rounded-lg">
+        {step.vector.map((val, idx) => {
+          const isPri = pointers.pri === idx;
+          const isUlt = pointers.ult === idx;
+          const isMed = pointers.medio === idx;
+          const isPos = pointers.pos === idx;
+          const isI = pointers.i === idx;
+
+          const isShiftSource =
+            (isShiftRight && idx === pointers.i) ||
+            (isShiftLeft && idx === pointers.i + 1);
+          const isShiftTarget =
+            (isShiftRight && idx === pointers.i + 1) ||
+            (isShiftLeft && idx === pointers.i);
+
+          const isSuccessCell =
+            (isMed && pointers.found) ||
+            (isPos && (pointers.inserted || okValue === true));
+
+          let cellStyle =
+            val !== null
+              ? 'border-white/[0.14] bg-lab-elevated text-zinc-100'
+              : 'border-dashed border-white/[0.08] bg-lab-inset text-zinc-600';
+
+          if (isSuccessCell) {
+            cellStyle = 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200';
+          } else if (isShiftTarget) {
+            cellStyle = 'border-blue-500/60 bg-blue-500/15 text-blue-200';
+          } else if (isShiftSource || isMed) {
+            cellStyle = 'border-amber-500/60 bg-amber-500/15 text-amber-200';
+          } else if (isPos) {
+            cellStyle = 'border-blue-500/60 bg-blue-500/15 text-blue-200';
+          }
+
+          return (
+            <div key={idx} className="flex flex-col items-center">
+              <div className="h-6 flex items-center gap-0.5">
+                {isPri && <PointerTag label="pri" tone="emerald" />}
+                {isMed && <PointerTag label="medio" tone="amber" />}
+                {isUlt && <PointerTag label="ult" tone="red" />}
+                {isPos && <PointerTag label="pos" tone="blue" />}
+                {isI && <PointerTag label="i" tone="amber" />}
+              </div>
+
+              <div
+                className={`w-14 h-14 rounded-md border flex items-center justify-center font-mono font-semibold text-base tabular-nums lab-transition ${cellStyle}`}
+              >
+                {val !== null ? val : '∅'}
+              </div>
+              <span className="text-[10px] text-zinc-500 font-mono tabular-nums mt-1">
+                [{idx + 1}]
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {(hasDimL || hasOk || isShiftRight || isShiftLeft) && (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono tabular-nums">
+          {hasDimL && (
+            <div className="text-zinc-400 px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08]">
+              dimL = <strong className="text-blue-400">{step.dimL}</strong> | dimF ={' '}
+              <strong className="text-zinc-200">{step.vector.length}</strong>
+            </div>
+          )}
+          {hasOk && (
+            <div
+              className={`px-2.5 py-1 rounded border ${
+                okValue
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-lab-surface border-white/[0.08] text-zinc-400'
+              }`}
+            >
+              {okLabel} ={' '}
+              <strong className={okValue ? 'text-emerald-300' : 'text-zinc-200'}>
+                {String(okValue)}
+              </strong>
+            </div>
+          )}
+          {isShiftRight && (
+            <div className="px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/35 text-amber-300">
+              corrimiento → v[{pointers.i + 2}] := v[{pointers.i + 1}]
+            </div>
+          )}
+          {isShiftLeft && (
+            <div className="px-2.5 py-1 rounded bg-amber-500/10 border border-amber-500/35 text-amber-300">
+              corrimiento ← v[{pointers.i + 1}] := v[{pointers.i + 2}]
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AlgorithmLab({
   initialMode = LAB_MODES.VIEW,
-  initialAlgoId
+  initialAlgoId,
+  initialCategory = 'Todos',
+  initialStep = 0
 } = {}) {
   const [state, dispatch] = useReducer(
     labReducer,
-    { initialMode, initialAlgoId },
+    { initialMode, initialAlgoId, initialCategory, initialStep },
     createInitialLabState
   );
-  const { mode, selectedAlgoId, currentStep, isPlaying } = state;
+  const { mode, selectedAlgoId, categoryFilter, currentStep, isPlaying } = state;
   const [copied, setCopied] = useState(false);
 
+  const filteredAlgorithms = filterAlgorithms(categoryFilter);
   const algo = ALGORITHMS.find((a) => a.id === selectedAlgoId) || ALGORITHMS[0];
   const step = algo.steps[currentStep] || algo.steps[0];
   const totalSteps = algo.steps.length;
@@ -357,27 +672,59 @@ export default function AlgorithmLab({
           </div>
         </div>
 
-        {/* Algorithm Selector Buttons (only in View mode) */}
+        {/* Algorithm Category Filter & Selector Buttons (only in View mode) */}
         {mode === LAB_MODES.VIEW && (
-          <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-white/[0.08]">
-            {ALGORITHMS.map((a) => {
-              const isSelected = selectedAlgoId === a.id;
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => handleSelectAlgo(a.id)}
-                  aria-pressed={isSelected}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border lab-transition lab-focus ${
-                    isSelected
-                      ? 'bg-lab-elevated border-blue-500/40 text-zinc-100 shadow-lab-highlight'
-                      : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  {a.title}
-                </button>
-              );
-            })}
+          <div className="mt-4 pt-4 border-t border-white/[0.08] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Filtrar algoritmos por categoría"
+                className="inline-flex flex-wrap items-center gap-1.5"
+              >
+                {CATEGORY_FILTERS.map((category) => {
+                  const isActive = categoryFilter === category;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => dispatch({ type: 'SET_CATEGORY', category })}
+                      aria-pressed={isActive}
+                      className={`px-2.5 py-1 rounded-md text-xs font-mono font-medium border lab-transition lab-focus ${
+                        isActive
+                          ? 'bg-lab-elevated border-blue-500/40 text-zinc-100 shadow-lab-highlight'
+                          : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {category}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-[11px] font-mono tabular-nums text-zinc-500">
+                {filteredAlgorithms.length} de {ALGORITHMS.length} algoritmos
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {filteredAlgorithms.map((a) => {
+                const isSelected = selectedAlgoId === a.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => handleSelectAlgo(a.id)}
+                    aria-pressed={isSelected}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium border lab-transition lab-focus ${
+                      isSelected
+                        ? 'bg-lab-elevated border-blue-500/40 text-zinc-100 shadow-lab-highlight'
+                        : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {a.title}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
@@ -518,120 +865,11 @@ export default function AlgorithmLab({
                   </div>
                 ) : (
                   /* Generic Linked List Algorithms */
-                  step.nodes && (
-                    <div className="w-fit min-w-full m-auto flex flex-col items-center gap-5 py-4 px-2">
-                      <div className="flex items-center justify-center gap-2.5">
-                        <HeadPointerL pointsToNil={step.pointers?.l === null} />
-                        <ArrowRight className="w-4 h-4 text-zinc-500 shrink-0" aria-hidden="true" />
-
-                        {step.nodes.map((node, idx) => {
-                          const isAnt = step.pointers?.ant === node.id;
-                          const isAct = step.pointers?.act === node.id;
-                          const isAux = step.pointers?.aux === node.id;
-                          const isHeadHere =
-                            algo.id === 'corte-de-control' && step.pointers?.l === node.id;
-
-                          const tags = [];
-                          if (isHeadHere) tags.push({ label: 'l', tone: 'emerald' });
-                          if (isAnt) tags.push({ label: 'ant', tone: 'amber' });
-                          if (isAct) tags.push({ label: 'act', tone: 'blue' });
-                          if (isAux) tags.push({ label: 'aux', tone: 'red' });
-
-                          const variant =
-                            node.isDupe || node.isDetached
-                              ? 'error'
-                              : isAct || node.active
-                              ? 'active'
-                              : node.done
-                              ? 'done'
-                              : 'default';
-
-                          return (
-                            <React.Fragment key={node.id || idx}>
-                              <LinkedListNode value={node.val} tags={tags} variant={variant} />
-                              {idx < step.nodes.length - 1 && <LinkArrow />}
-                            </React.Fragment>
-                          );
-                        })}
-
-                        <NilTerminator />
-                      </div>
-
-                      {algo.id === 'corte-de-control' && (
-                        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono tabular-nums">
-                          <span className="px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08] text-zinc-300">
-                            actualCat:{' '}
-                            <strong className="text-blue-400">
-                              {step.pointers?.actualCat ?? 'nil'}
-                            </strong>
-                          </span>
-                          <span className="px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08] text-zinc-300">
-                            totalCat:{' '}
-                            <strong className="text-amber-300">
-                              ${step.pointers?.subtotal ?? 0}
-                            </strong>
-                          </span>
-                          <span className="px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08] text-zinc-300">
-                            totalGen:{' '}
-                            <strong className="text-emerald-400">
-                              ${step.pointers?.totalGen ?? 0}
-                            </strong>
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )
+                  <LinkedListVisualizer algoId={algo.id} step={step} />
                 )}
 
                 {/* Vector Visualization if active */}
-                {step.vector && (
-                  <div className="flex flex-col items-center gap-3">
-                    <div className="flex flex-wrap justify-center gap-1.5 p-2.5 bg-lab-surface border border-white/[0.08] rounded-lg">
-                      {step.vector.map((val, idx) => {
-                        const isPri = step.pointers?.pri === idx;
-                        const isUlt = step.pointers?.ult === idx;
-                        const isMed = step.pointers?.medio === idx;
-                        const isPos = step.pointers?.pos === idx;
-                        const isI = step.pointers?.i === idx;
-
-                        return (
-                          <div key={idx} className="flex flex-col items-center">
-                            <div className="h-6 flex items-center gap-0.5">
-                              {isPri && <PointerTag label="pri" tone="emerald" />}
-                              {isMed && <PointerTag label="medio" tone="amber" />}
-                              {isUlt && <PointerTag label="ult" tone="red" />}
-                              {isPos && <PointerTag label="pos" tone="blue" />}
-                              {isI && <PointerTag label="i" tone="blue" />}
-                            </div>
-
-                            <div
-                              className={`w-14 h-14 rounded-md border flex items-center justify-center font-mono font-semibold text-base tabular-nums lab-transition ${
-                                isMed
-                                  ? 'border-amber-500/60 bg-amber-500/15 text-amber-200'
-                                  : isPos
-                                  ? 'border-blue-500/60 bg-blue-500/15 text-blue-200'
-                                  : val !== null
-                                  ? 'border-white/[0.14] bg-lab-elevated text-zinc-100'
-                                  : 'border-dashed border-white/[0.08] bg-lab-inset text-zinc-600'
-                              }`}
-                            >
-                              {val !== null ? val : '∅'}
-                            </div>
-                            <span className="text-[10px] text-zinc-500 font-mono tabular-nums mt-1">
-                              [{idx + 1}]
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {step.dimL && (
-                      <div className="text-xs text-zinc-400 font-mono tabular-nums px-2.5 py-1 rounded bg-lab-surface border border-white/[0.08]">
-                        dimL = <strong className="text-blue-400">{step.dimL}</strong> | dimF ={' '}
-                        <strong className="text-zinc-200">{step.vector.length}</strong>
-                      </div>
-                    )}
-                  </div>
-                )}
+                <VectorVisualizer algoId={algo.id} step={step} />
               </div>
 
               {/* Explanation box of current step */}
