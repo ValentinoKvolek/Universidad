@@ -537,12 +537,12 @@ export const PRACTICE_CHALLENGES = [
     category: 'Listas',
     kind: 'list',
     prompt:
-      'Implementá `procedure insertarOrdenado(var l: lista; d: dato);` para insertar `d` en la lista `l` manteniendo el orden ascendente (de menor a mayor). Cada nodo dispone de los campos `.elem` (entero) y `.sig` (puntero al siguiente nodo). El procedimiento debe funcionar correctamente con la lista vacía, al principio, en el medio, al final y con valores repetidos, sin generar ciclos ni nodos huérfanos.',
+      'Implementá `procedure insertarOrdenado(var l: lista; d: dato);` para insertar el elemento `d` en la lista `l` manteniendo el orden ascendente (de menor a mayor). Cada nodo de la lista posee los campos `.elem` (entero) y `.sig` (puntero al siguiente nodo). El módulo debe contemplar lista vacía, inserción al inicio, en una posición intermedia, al final y valores repetidos, asegurando el correcto encadenamiento sin generar ciclos ni pérdida de nodos.',
     starterCode: `procedure insertarOrdenado(var l: lista; d: dato);
 var
   nue, act, ant: lista;
 begin
-  { Reservá el nodo con new(nue), buscá la posición respetando el cortocircuito y enlazá }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('insertar-ordenado'),
     hints: [
@@ -594,12 +594,12 @@ end;`,
     category: 'Listas',
     kind: 'list',
     prompt:
-      'Implementá `procedure eliminarRepetidos(var l: lista; var cantElim: integer);` sobre una lista `l` ordenada ascendentemente cuyos nodos tienen campos `.elem` y `.sig`. Debe conservar una sola aparición de cada valor, contar en `cantElim` cuántos nodos fueron eliminados y liberar cada nodo duplicado del Heap con `dispose(...)` antes o después de avanzar sin acceder a memoria ya liberada.',
+      'Implementá `procedure eliminarRepetidos(var l: lista; var cantElim: integer);` para depurar una lista `l` ordenada ascendentemente cuyos nodos poseen los campos `.elem` (entero) y `.sig` (puntero al siguiente nodo). El procedimiento debe conservar una única ocurrencia de cada valor, devolver en `cantElim` la cantidad total de nodos suprimidos y liberar la memoria dinámica de cada nodo eliminado sin dejar fugas de memoria ni acceder a direcciones ya liberadas. Debe contemplar lista vacía, lista de un solo elemento, todos los elementos iguales, sin duplicados y repeticiones en los extremos.',
     starterCode: `procedure eliminarRepetidos(var l: lista; var cantElim: integer);
 var
   act, ant, aux: lista;
 begin
-  { Inicializá cantElim en 0, compará nodos consecutivos y liberá duplicados con dispose }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('eliminar-repetidos'),
     hints: [
@@ -658,13 +658,13 @@ end;`,
     category: 'Patrones de Final',
     kind: 'corte-control',
     prompt:
-      'Implementá `procedure corteDeControl(l: lista);` para procesar una lista ordenada por código de categoría. Cada nodo posee `.dato.codigo` (entero), `.dato.precio` (real/entero) y `.sig`. Usá dos bucles `while` anidados para acumular e imprimir con `writeln` el subtotal de cada categoría y, al finalizar, el total general (incluyendo `0` si la lista está vacía).',
+      'Implementá `procedure corteDeControl(l: lista);` para procesar una lista `l` ordenada por código de categoría, donde cada nodo contiene `.dato.codigo` (entero), `.dato.precio` (numérico) y `.sig` (puntero al siguiente nodo). El módulo debe agrupar los elementos consecutivos de igual categoría, imprimir con `writeln` una línea con el subtotal acumulado al finalizar cada categoría y, al terminar el recorrido completo, imprimir una última línea con el total general (si la lista está vacía, debe informar únicamente el total general igual a `0`).',
     starterCode: `procedure corteDeControl(l: lista);
 var
   actualCategoria: integer;
   totalCategoria, totalGeneral: real;
 begin
-  { Inicializá totalGeneral, agrupá por l^.dato.codigo e imprimí subtotales y total }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('corte-de-control'),
     hints: [
@@ -733,13 +733,13 @@ end;`,
     category: 'Vectores',
     kind: 'vector',
     prompt:
-      'Implementá `function busquedaDicotomica(v: vector; dimL: integer; x: integer): integer;` que busque el valor `x` en el vector ordenado ascendentemente `v` (índices válidos `1..dimL`). Debe retornar la posición `1..dimL` donde se encuentra `x`, o `0` si no existe o el vector está vacío (`dimL = 0`).',
+      'Implementá `function busquedaDicotomica(v: vector; dimL: integer; x: integer): integer;` para localizar el valor `x` dentro de un vector `v` ordenado ascendentemente, con índices válidos `1..dimL`. Empleando búsqueda dicotómica (binaria), la función debe retornar la posición (`1..dimL`) donde se halla `x`, o bien `0` si el valor no pertenece al vector o si la estructura está vacía (`dimL` igual a `0`). Debe contemplar elementos ubicados en los extremos, en posiciones intermedias, valores inexistentes y vector vacío.',
     starterCode: `function busquedaDicotomica(v: vector; dimL: integer; x: integer): integer;
 var
   pri, ult, medio: integer;
   encontre: boolean;
 begin
-  { Inicializá pri := 1, ult := dimL, encontre := false y dividí el rango a la mitad }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('busqueda-dicotomica'),
     hints: [
@@ -826,12 +826,12 @@ end;`,
     category: 'Vectores',
     kind: 'vector',
     prompt:
-      'Implementá `procedure insertarEnVector(var v: vector; var dimL: integer; dimF: integer; pos: integer; elem: integer; var exito: boolean);` para insertar `elem` en la posición `pos` (1-based) de `v` desplazando hacia la derecha los elementos desde `pos` hasta `dimL`. Si hay espacio (`dimL < dimF`) y la posición es válida (`1 <= pos <= dimL + 1`), debe insertar, incrementar `dimL` y devolver `exito := true`; caso contrario, devolver `exito := false` sin modificar `v` ni `dimL`.',
+      'Implementá `procedure insertarEnVector(var v: vector; var dimL: integer; dimF: integer; pos: integer; elem: integer; var exito: boolean);` para insertar `elem` en la posición `pos` (indexada desde `1`) del vector `v`, desplazando hacia la derecha los elementos existentes a partir de esa ubicación. La estructura tiene capacidad máxima `dimF` y dimensión lógica `dimL`. Si hay espacio disponible y `pos` está dentro del rango lógico válido (incluyendo el final lógico para agregar a continuación del último elemento), debe realizar la inserción, incrementar `dimL` y devolver `exito` en `true`; de lo contrario, debe devolver `exito` en `false` sin modificar `v` ni `dimL`.',
     starterCode: `procedure insertarEnVector(var v: vector; var dimL: integer; dimF: integer; pos: integer; elem: integer; var exito: boolean);
 var
   i: integer;
 begin
-  { Inicializá exito := false, validá dimL < dimF y 1 <= pos <= dimL + 1, y corré con downto }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('vector-insertar-corrimiento'),
     hints: [
@@ -914,12 +914,12 @@ end;`,
     category: 'Listas',
     kind: 'list',
     prompt:
-      'Implementá `procedure agregarAdelante(var l: lista; d: integer);` para insertar `d` al principio de la lista `l` en O(1). Cada nodo tiene los campos `.elem` (entero) y `.sig` (puntero al siguiente). Asegurate de enlazar el nuevo nodo con `l` antes de actualizar la cabecera para evitar ciclos infinitos y pérdidas de nodos.',
+      'Implementá `procedure agregarAdelante(var l: lista; d: integer);` para insertar un nodo con el valor `d` al comienzo de la lista `l` en orden constante O(1). Cada nodo dispone de los campos `.elem` (entero) y `.sig` (puntero al siguiente nodo). El procedimiento debe funcionar correctamente tanto sobre una lista vacía como sobre una lista con elementos previos (incluidos valores duplicados), preservando el enlace completo de la lista sin ciclos ni pérdida de nodos.',
     starterCode: `procedure agregarAdelante(var l: lista; d: integer);
 var
   nue: lista;
 begin
-  { Reservá el nodo con new(nue), cargá d, enlazá nue^.sig := l y actualizá l := nue }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('agregar-adelante'),
     hints: [
@@ -971,12 +971,12 @@ end;`,
     category: 'Listas',
     kind: 'list',
     prompt:
-      'Implementá `procedure agregarAtras(var l, ult: lista; d: integer);` para insertar `d` al final de la lista `l` en O(1) manteniendo actualizado el puntero `ult` al último nodo. Recordá inicializar `nue^.sig := nil;`, contemplar el caso de lista vacía (`l = nil`) para evitar RTE 216 y actualizar `ult := nue;`.',
+      'Implementá `procedure agregarAtras(var l, ult: lista; d: integer);` para insertar un nodo con el valor `d` al final de la lista `l` en orden constante O(1), manteniendo el puntero `ult` actualizado al último nodo. Cada nodo cuenta con los campos `.elem` (entero) y `.sig` (puntero al siguiente nodo). El módulo debe contemplar tanto el caso de lista vacía (donde ambos punteros deben quedar referenciando al único nodo creado) como el de lista con nodos previos, asegurando que el nuevo último nodo cierre correctamente la secuencia sin referencias sin inicializar ni pérdida de nodos.',
     starterCode: `procedure agregarAtras(var l, ult: lista; d: integer);
 var
   nue: lista;
 begin
-  { Reservá nue, asigná nue^.sig := nil, conectá l o ult^.sig y actualizá ult := nue }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('agregar-atras'),
     hints: [
@@ -1028,12 +1028,12 @@ end;`,
     category: 'Listas',
     kind: 'list',
     prompt:
-      'Implementá `procedure eliminarUno(var l: lista; valor: integer);` para buscar la primera aparición de `valor` en `l`, desconectar el nodo encontrado contemplando si es el primero (`act = l`) o uno intermedio/final, y liberar su memoria en el Heap con `dispose(act)` sin provocar RTE 216 ni fugas.',
+      'Implementá `procedure eliminarUno(var l: lista; valor: integer);` para buscar la primera ocurrencia de `valor` en la lista `l` cuyos nodos poseen `.elem` (entero) y `.sig` (puntero al siguiente nodo). Si el valor se encuentra, debe desvincular únicamente ese primer nodo coincidente y liberar su memoria dinámica sin dejar fugas de memoria ni realizar accesos inválidos. Debe contemplar lista vacía, eliminación del primer nodo, de un nodo intermedio, del último nodo, lista de un único elemento, valores inexistentes (sin alterar la lista) y valores repetidos.',
     starterCode: `procedure eliminarUno(var l: lista; valor: integer);
 var
   act, ant: lista;
 begin
-  { Buscá valor con act y ant respetando (act <> nil), reconectá y liberá con dispose(act) }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('eliminar-uno-lista'),
     hints: [
@@ -1099,12 +1099,12 @@ end;`,
     category: 'Vectores',
     kind: 'vector',
     prompt:
-      'Implementá `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);` sobre un vector ordenado ascendentemente con constante global `dimF`. Debe verificar `dimL < dimF`, buscar la posición `pos` con `while`, desplazar con `for i := dimL downto pos`, insertar `valor`, actualizar `dimL` y devolver `ok := true` (o `ok := false` si está lleno).',
+      'Implementá `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);` para insertar `valor` en el vector `v` manteniendo el orden ascendente de sus elementos. El arreglo utiliza índices válidos `1..dimL` y cuenta con la constante global `dimF` como capacidad física máxima. Si existe lugar disponible, el procedimiento debe ubicar la posición correspondiente, desplazar los elementos posteriores hacia la derecha sin sobrescribir datos, insertar `valor`, actualizar `dimL` y devolver `ok` en `true`; si el vector está completo, debe devolver `ok` en `false` sin modificar `v` ni `dimL`. Contemplar vector vacío, inserción al inicio, en ubicaciones intermedias, al final y valores duplicados.',
     starterCode: `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
 var
   pos, i: integer;
 begin
-  { Inicializá ok := false, validá dimL < dimF, buscá pos, corré con downto e insertá }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('vector-insertar-ordenado'),
     hints: [
@@ -1169,12 +1169,12 @@ end;`,
     category: 'Vectores',
     kind: 'vector',
     prompt:
-      'Implementá `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);` para borrar el elemento en la posición `pos` (1-based) validando que `1 <= pos <= dimL`. Desplazá a la izquierda desde `pos` hasta `dimL - 1`, decrementá `dimL` y devolvé `ok := true` (o `ok := false` si `pos` es inválida o el vector está vacío).',
+      'Implementá `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);` para suprimir el elemento ubicado en la posición `pos` (indexada desde `1`) del vector `v`, cuya dimensión lógica es `dimL`. Si la posición pertenece al rango lógico válido y el vector no está vacío, debe realizar el corrimiento hacia la izquierda sin acceder fuera de los límites del arreglo, decrementar `dimL` y devolver `ok` en `true`; si `pos` está fuera de rango o el vector está vacío, debe devolver `ok` en `false` sin modificar `v` ni `dimL`.',
     starterCode: `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
 var
   i: integer;
 begin
-  { Inicializá ok := false, validá 1 <= pos <= dimL, corré hasta dimL - 1 y decrementá dimL }
+  { Escribí tu solución aquí }
 end;`,
     solutionCode: getCanonicalCode('vector-eliminar-posicion'),
     hints: [

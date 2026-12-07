@@ -10,6 +10,7 @@ import {
   getChallengeById,
   evaluateChallenge
 } from '../src/data/practiceChallenges.js';
+import { ALGORITHMS } from '../src/data/algorithmsData.js';
 
 const esbuildUrl = import.meta.resolve('esbuild');
 const jsxLoaderHook = `
@@ -1294,4 +1295,101 @@ test('TASK-004 AC3: Barra de PascalCodeEditor muestra botones discretos Deshacer
   assert.match(editorMarkup, /lab-focus/);
   assert.doesNotMatch(editorMarkup, /\bslate-\d+/);
   assert.doesNotMatch(editorMarkup, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+});
+
+test('TASK-005 AC1/AC2/AC3: prompts estilo examen sin spoilers, starterCode limpio y solutionCode/hints intactos', () => {
+  const expectedById = {
+    'insertar-ordenado': {
+      signature: 'procedure insertarOrdenado(var l: lista; d: dato);',
+      varsBlock: 'nue, act, ant: lista;',
+      internalVars: ['nue', 'act', 'ant']
+    },
+    'eliminar-repetidos': {
+      signature: 'procedure eliminarRepetidos(var l: lista; var cantElim: integer);',
+      varsBlock: 'act, ant, aux: lista;',
+      internalVars: ['act', 'ant', 'aux']
+    },
+    'corte-de-control': {
+      signature: 'procedure corteDeControl(l: lista);',
+      varsBlock: 'actualCategoria: integer;\n  totalCategoria, totalGeneral: real;',
+      internalVars: ['actualCategoria', 'totalCategoria', 'totalGeneral']
+    },
+    'busqueda-dicotomica': {
+      signature: 'function busquedaDicotomica(v: vector; dimL: integer; x: integer): integer;',
+      varsBlock: 'pri, ult, medio: integer;\n  encontre: boolean;',
+      internalVars: ['pri', 'ult', 'medio', 'encontre']
+    },
+    'vector-insertar-corrimiento': {
+      signature:
+        'procedure insertarEnVector(var v: vector; var dimL: integer; dimF: integer; pos: integer; elem: integer; var exito: boolean);',
+      varsBlock: 'i: integer;',
+      internalVars: ['i']
+    },
+    'agregar-adelante': {
+      signature: 'procedure agregarAdelante(var l: lista; d: integer);',
+      varsBlock: 'nue: lista;',
+      internalVars: ['nue']
+    },
+    'agregar-atras': {
+      signature: 'procedure agregarAtras(var l, ult: lista; d: integer);',
+      varsBlock: 'nue: lista;',
+      internalVars: ['nue']
+    },
+    'eliminar-uno-lista': {
+      signature: 'procedure eliminarUno(var l: lista; valor: integer);',
+      varsBlock: 'act, ant: lista;',
+      internalVars: ['act', 'ant']
+    },
+    'vector-insertar-ordenado': {
+      signature: 'procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);',
+      varsBlock: 'pos, i: integer;',
+      internalVars: ['pos', 'i']
+    },
+    'vector-eliminar-posicion': {
+      signature: 'procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);',
+      varsBlock: 'i: integer;',
+      internalVars: ['i']
+    }
+  };
+
+  const spoilerPatterns = [
+    /\bdownto\b/i,
+    /\bdispose\b/i,
+    /\bnew\s*\(/i,
+    /nue\^\.sig/i,
+    /\bRTE\b/i,
+    /\bwhile\b/i,
+    /\bfor\b/i,
+    /act\s*=\s*l/i,
+    /cortocircuito/i,
+    /nodos?\s+huérfanos?/i,
+    /dimL\s*<\s*dimF/i,
+    /1\s*<=\s*pos\s*<=\s*dimL/i,
+    /:=/,
+    /RANGE_CHECK_ERROR/i
+  ];
+
+  assert.equal(PRACTICE_CHALLENGES.length, 10);
+  for (const ch of PRACTICE_CHALLENGES) {
+    const spec = expectedById[ch.id];
+    assert.ok(spec, `Debe existir spec para ${ch.id}`);
+    for (const pattern of spoilerPatterns) {
+      assert.doesNotMatch(ch.prompt, pattern, `prompt de ${ch.id} contiene spoiler ${pattern}`);
+      assert.doesNotMatch(ch.starterCode, pattern, `starterCode de ${ch.id} contiene spoiler ${pattern}`);
+    }
+    for (const internalVar of spec.internalVars) {
+      assert.doesNotMatch(
+        ch.prompt,
+        new RegExp(`\\b${internalVar}\\b`),
+        `prompt de ${ch.id} menciona variable interna '${internalVar}'`
+      );
+    }
+    assert.equal(
+      ch.starterCode,
+      `${spec.signature}\nvar\n  ${spec.varsBlock}\nbegin\n  { Escribí tu solución aquí }\nend;`
+    );
+    assert.ok(ch.prompt.includes(spec.signature));
+    assert.ok(Array.isArray(ch.hints) && ch.hints.length >= 3);
+    assert.equal(ch.solutionCode, ALGORITHMS.find((a) => a.id === ch.id).pascalCode);
+  }
 });

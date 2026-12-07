@@ -841,3 +841,120 @@ end;`;
   assert.equal(posZeroCase?.error?.code, 'RANGE_CHECK_ERROR');
   assert.equal(posOutCase?.passed, false);
 });
+
+test('TASK-005 AC1/AC2/AC3: prompts estilo examen sin spoilers, starterCode limpio y solutionCode/hints intactos', () => {
+  const expectedSignaturesAndContracts = {
+    'insertar-ordenado': {
+      signature: 'procedure insertarOrdenado(var l: lista; d: dato);',
+      varsBlock: 'nue, act, ant: lista;',
+      internalVars: ['nue', 'act', 'ant'],
+      requiredPatterns: [/\.elem/, /\.sig/]
+    },
+    'eliminar-repetidos': {
+      signature: 'procedure eliminarRepetidos(var l: lista; var cantElim: integer);',
+      varsBlock: 'act, ant, aux: lista;',
+      internalVars: ['act', 'ant', 'aux'],
+      requiredPatterns: [/\.elem/, /\.sig/, /\bcantElim\b/]
+    },
+    'corte-de-control': {
+      signature: 'procedure corteDeControl(l: lista);',
+      varsBlock: 'actualCategoria: integer;\n  totalCategoria, totalGeneral: real;',
+      internalVars: ['actualCategoria', 'totalCategoria', 'totalGeneral'],
+      requiredPatterns: [/\.dato\.codigo/, /\.dato\.precio/, /\.sig/, /\bwriteln\b/]
+    },
+    'busqueda-dicotomica': {
+      signature: 'function busquedaDicotomica(v: vector; dimL: integer; x: integer): integer;',
+      varsBlock: 'pri, ult, medio: integer;\n  encontre: boolean;',
+      internalVars: ['pri', 'ult', 'medio', 'encontre'],
+      requiredPatterns: [/1\.\.dimL/, /\bdimL\b/]
+    },
+    'vector-insertar-corrimiento': {
+      signature:
+        'procedure insertarEnVector(var v: vector; var dimL: integer; dimF: integer; pos: integer; elem: integer; var exito: boolean);',
+      varsBlock: 'i: integer;',
+      internalVars: ['i'],
+      requiredPatterns: [/\bdimL\b/, /\bdimF\b/, /\bpos\b/, /\belem\b/, /\bexito\b/, /\btrue\b/, /\bfalse\b/]
+    },
+    'agregar-adelante': {
+      signature: 'procedure agregarAdelante(var l: lista; d: integer);',
+      varsBlock: 'nue: lista;',
+      internalVars: ['nue'],
+      requiredPatterns: [/\.elem/, /\.sig/]
+    },
+    'agregar-atras': {
+      signature: 'procedure agregarAtras(var l, ult: lista; d: integer);',
+      varsBlock: 'nue: lista;',
+      internalVars: ['nue'],
+      requiredPatterns: [/\.elem/, /\.sig/, /\bult\b/]
+    },
+    'eliminar-uno-lista': {
+      signature: 'procedure eliminarUno(var l: lista; valor: integer);',
+      varsBlock: 'act, ant: lista;',
+      internalVars: ['act', 'ant'],
+      requiredPatterns: [/\.elem/, /\.sig/, /\bvalor\b/]
+    },
+    'vector-insertar-ordenado': {
+      signature: 'procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);',
+      varsBlock: 'pos, i: integer;',
+      internalVars: ['pos', 'i'],
+      requiredPatterns: [/\bdimF\b/, /\bdimL\b/, /1\.\.dimL/, /\bok\b/, /\btrue\b/, /\bfalse\b/]
+    },
+    'vector-eliminar-posicion': {
+      signature: 'procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);',
+      varsBlock: 'i: integer;',
+      internalVars: ['i'],
+      requiredPatterns: [/\bdimL\b/, /\bpos\b/, /\bok\b/, /\btrue\b/, /\bfalse\b/]
+    }
+  };
+
+  const spoilerPatterns = [
+    /\bdownto\b/i,
+    /\bdispose\b/i,
+    /\bnew\s*\(/i,
+    /nue\^\.sig/i,
+    /\bRTE\b/i,
+    /\bwhile\b/i,
+    /\bfor\b/i,
+    /act\s*=\s*l/i,
+    /cortocircuito/i,
+    /nodos?\s+huérfanos?/i,
+    /dimL\s*<\s*dimF/i,
+    /1\s*<=\s*pos\s*<=\s*dimL/i,
+    /:=/,
+    /RANGE_CHECK_ERROR/i
+  ];
+
+  assert.equal(PRACTICE_CHALLENGES.length, 10);
+
+  for (const ch of PRACTICE_CHALLENGES) {
+    const spec = expectedSignaturesAndContracts[ch.id];
+    assert.ok(spec, `Falta especificación para ${ch.id}`);
+
+    // AC1: sin spoilers en prompt ni en starterCode
+    for (const pattern of spoilerPatterns) {
+      assert.doesNotMatch(ch.prompt, pattern, `prompt de ${ch.id} no debe contener spoiler ${pattern}`);
+      assert.doesNotMatch(ch.starterCode, pattern, `starterCode de ${ch.id} no debe contener spoiler ${pattern}`);
+    }
+    for (const internalVar of spec.internalVars) {
+      const varRegex = new RegExp(`\\b${internalVar}\\b`);
+      assert.doesNotMatch(
+        ch.prompt,
+        varRegex,
+        `prompt de ${ch.id} no debe mencionar la variable interna '${internalVar}'`
+      );
+    }
+
+    // AC2: starterCode mantiene firma y var intactos, con exactamente { Escribí tu solución aquí }
+    const expectedStarter = `${spec.signature}\nvar\n  ${spec.varsBlock}\nbegin\n  { Escribí tu solución aquí }\nend;`;
+    assert.equal(ch.starterCode, expectedStarter, `starterCode de ${ch.id} debe estar limpio y mantener firma/var`);
+
+    // AC3: prompt conserva firma exacta y contrato de datos; hints y solutionCode intactos
+    assert.ok(ch.prompt.includes(spec.signature), `prompt de ${ch.id} debe incluir firma exacta`);
+    for (const reqPattern of spec.requiredPatterns) {
+      assert.match(ch.prompt, reqPattern, `prompt de ${ch.id} debe especificar ${reqPattern}`);
+    }
+    assert.ok(Array.isArray(ch.hints) && ch.hints.length >= 3);
+    const canonical = ALGORITHMS.find((alg) => alg.id === ch.id);
+    assert.equal(ch.solutionCode, canonical.pascalCode);
+  }
+});
