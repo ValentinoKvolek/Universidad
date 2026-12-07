@@ -169,7 +169,7 @@ test('AC3 - Mecánicas interactivas de escenarios guiados y Sandbox funcionan al
   } = await loadModule();
 
   let state = createInitialMemoryState();
-  assert.equal(state.mode, MEMORY_MODES.GUIDED);
+  assert.equal(state.mode, MEMORY_MODES.FUNDAMENTALS);
   assert.equal(state.selectedScenarioId, MEMORY_SCENARIOS[0].id);
   assert.equal(state.stepIndex, 0);
 

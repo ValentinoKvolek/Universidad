@@ -1,6 +1,13 @@
 import React, { useReducer } from 'react';
 import { MEMORY_SCENARIOS } from '../data/memoryData.js';
 import {
+  MEMORY_MODES,
+  parseByteSize,
+  createInitialMemoryState,
+  memoryReducer,
+  computeMemoryTelemetry
+} from './memory/memoryState.js';
+import {
   Layers,
   Database,
   AlertOctagon,
@@ -14,280 +21,13 @@ import {
   Cpu
 } from 'lucide-react';
 
-export const MEMORY_MODES = {
-  GUIDED: 'guided',
-  SANDBOX: 'sandbox'
+export {
+  MEMORY_MODES,
+  parseByteSize,
+  createInitialMemoryState,
+  memoryReducer,
+  computeMemoryTelemetry
 };
-
-const INITIAL_SANDBOX_LOGS = [
-  'Sandbox iniciado. p1 y p2 valen nil en el Stack.'
-];
-
-/**
- * Parsea un tamaño en formato string (ej. "264B") a bytes numéricos.
- * @param {string|number} sizeStr
- * @returns {number}
- */
-export function parseByteSize(sizeStr) {
-  if (typeof sizeStr === 'number' && Number.isFinite(sizeStr)) {
-    return sizeStr;
-  }
-  const match = String(sizeStr || '').match(/(\d+)/);
-  return match ? Number(match[1]) : 0;
-}
-
-/**
- * Crea el estado inicial del simulador Stack vs Heap.
- */
-export function createInitialMemoryState({
-  initialMode = MEMORY_MODES.GUIDED,
-  initialScenarioId,
-  initialStepIndex = 0
-} = {}) {
-  const mode =
-    initialMode === MEMORY_MODES.SANDBOX
-      ? MEMORY_MODES.SANDBOX
-      : MEMORY_MODES.GUIDED;
-  const scenario =
-    MEMORY_SCENARIOS.find((s) => s.id === initialScenarioId) ||
-    MEMORY_SCENARIOS[0];
-  const maxStep = Math.max(0, scenario.steps.length - 1);
-  const stepIndex = Math.max(0, Math.min(maxStep, initialStepIndex));
-
-  return {
-    mode,
-    selectedScenarioId: scenario.id,
-    stepIndex,
-    sandboxStack: { p1: 'nil', p2: 'nil' },
-    sandboxHeap: [],
-    sandboxLogs: [...INITIAL_SANDBOX_LOGS]
-  };
-}
-
-function generateUniqueHexAddress(heap) {
-  const used = new Set(heap.map((item) => item.address));
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    const candidate =
-      '0x' + Math.floor(Math.random() * 899 + 100).toString(16).toUpperCase();
-    if (!used.has(candidate)) {
-      return candidate;
-    }
-  }
-  return `0x${(0x500 + heap.length * 16).toString(16).toUpperCase()}`;
-}
-
-function markOrphanLeakIfUnreferenced(stack, heap, varName, oldAddr) {
-  if (!oldAddr || oldAddr === 'nil') {
-    return { heap, leaked: false };
-  }
-  const stillReferenced = Object.entries(stack).some(
-    ([key, val]) => key !== varName && val === oldAddr
-  );
-  if (stillReferenced) {
-    return { heap, leaked: false };
-  }
-  const existsInHeap = heap.some((h) => h.address === oldAddr);
-  if (!existsInHeap) {
-    return { heap, leaked: false };
-  }
-  return {
-    heap: heap.map((h) =>
-      h.address === oldAddr ? { ...h, status: 'LEAK' } : h
-    ),
-    leaked: true
-  };
-}
-
-/**
- * Reducer puro para escenarios guiados y laboratorio Sandbox.
- */
-export function memoryReducer(state, action) {
-  switch (action.type) {
-    case 'SET_MODE': {
-      const nextMode =
-        action.mode === MEMORY_MODES.SANDBOX
-          ? MEMORY_MODES.SANDBOX
-          : MEMORY_MODES.GUIDED;
-      if (nextMode === state.mode) return state;
-      return { ...state, mode: nextMode };
-    }
-
-    case 'SELECT_SCENARIO': {
-      const scenario = MEMORY_SCENARIOS.find((s) => s.id === action.scenarioId);
-      if (!scenario) return state;
-      return {
-        ...state,
-        selectedScenarioId: scenario.id,
-        stepIndex: 0
-      };
-    }
-
-    case 'SET_STEP': {
-      const scenario =
-        MEMORY_SCENARIOS.find((s) => s.id === state.selectedScenarioId) ||
-        MEMORY_SCENARIOS[0];
-      const maxStep = Math.max(0, scenario.steps.length - 1);
-      return {
-        ...state,
-        stepIndex: Math.max(0, Math.min(maxStep, action.step))
-      };
-    }
-
-    case 'PREV_STEP':
-      return {
-        ...state,
-        stepIndex: Math.max(0, state.stepIndex - 1)
-      };
-
-    case 'NEXT_STEP': {
-      const scenario =
-        MEMORY_SCENARIOS.find((s) => s.id === state.selectedScenarioId) ||
-        MEMORY_SCENARIOS[0];
-      const maxStep = Math.max(0, scenario.steps.length - 1);
-      return {
-        ...state,
-        stepIndex: Math.min(maxStep, state.stepIndex + 1)
-      };
-    }
-
-    case 'RESET_STEP':
-      return { ...state, stepIndex: 0 };
-
-    case 'SANDBOX_NEW': {
-      const { varName } = action;
-      const newAddr = action.address || generateUniqueHexAddress(state.sandboxHeap);
-      const oldAddr = state.sandboxStack[varName];
-      const { heap: checkedHeap, leaked } = markOrphanLeakIfUnreferenced(
-        state.sandboxStack,
-        state.sandboxHeap,
-        varName,
-        oldAddr
-      );
-      const nextHeap = [
-        ...checkedHeap,
-        {
-          address: newAddr,
-          size: '256B',
-          content: `Nodo alocado para ${varName}`,
-          status: 'ACTIVO'
-        }
-      ];
-      const nextLogs = [
-        `new(${varName}): Reservó ${newAddr} (256B) en Heap; ${varName} apunta a ${newAddr}.`,
-        ...(leaked
-          ? [
-              `⚠️ FUGA DE MEMORIA: ${varName} sobrescribió ${oldAddr} sin dispose() previo.`
-            ]
-          : []),
-        ...state.sandboxLogs
-      ];
-      return {
-        ...state,
-        sandboxStack: { ...state.sandboxStack, [varName]: newAddr },
-        sandboxHeap: nextHeap,
-        sandboxLogs: nextLogs
-      };
-    }
-
-    case 'SANDBOX_NIL': {
-      const { varName } = action;
-      const oldAddr = state.sandboxStack[varName];
-      const nextStack = { ...state.sandboxStack, [varName]: 'nil' };
-      const { heap: nextHeap, leaked } = markOrphanLeakIfUnreferenced(
-        state.sandboxStack,
-        state.sandboxHeap,
-        varName,
-        oldAddr
-      );
-      const logEntry = leaked
-        ? `⚠️ ${varName} := nil: ¡FUGA DE MEMORIA! Nadie apunta al bloque ${oldAddr} y nunca se hizo dispose().`
-        : `${varName} := nil: Enlace cortado a nil.`;
-      return {
-        ...state,
-        sandboxStack: nextStack,
-        sandboxHeap: nextHeap,
-        sandboxLogs: [logEntry, ...state.sandboxLogs]
-      };
-    }
-
-    case 'SANDBOX_DISPOSE': {
-      const { varName } = action;
-      const targetAddr = state.sandboxStack[varName];
-      if (!targetAddr || targetAddr === 'nil') {
-        return {
-          ...state,
-          sandboxLogs: [
-            `🚨 RTE 204 (ERROR FATAL): dispose(${varName}) sobre un puntero nil provoca fallo de ejecución.`,
-            ...state.sandboxLogs
-          ]
-        };
-      }
-      const blockExists = state.sandboxHeap.some(
-        (h) => h.address === targetAddr
-      );
-      if (!blockExists) {
-        return {
-          ...state,
-          sandboxLogs: [
-            `🚨 RTE 204 (ERROR FATAL): dispose(${varName}) sobre puntero colgante ${targetAddr} (memoria ya liberada).`,
-            ...state.sandboxLogs
-          ]
-        };
-      }
-      return {
-        ...state,
-        sandboxHeap: state.sandboxHeap.filter((h) => h.address !== targetAddr),
-        sandboxLogs: [
-          `dispose(${varName}): Memoria ${targetAddr} liberada del Heap. ${varName} conserva ${targetAddr} en Stack (Puntero Colgante) hasta asignarle nil.`,
-          ...state.sandboxLogs
-        ]
-      };
-    }
-
-    case 'SANDBOX_ASSIGN': {
-      const { targetVar, sourceVar } = action;
-      const oldAddr = state.sandboxStack[targetVar];
-      const sourceAddr = state.sandboxStack[sourceVar];
-      const nextStack = { ...state.sandboxStack, [targetVar]: sourceAddr };
-      const shouldCheckLeak = oldAddr !== sourceAddr;
-      const { heap: nextHeap, leaked } = shouldCheckLeak
-        ? markOrphanLeakIfUnreferenced(
-            state.sandboxStack,
-            state.sandboxHeap,
-            targetVar,
-            oldAddr
-          )
-        : { heap: state.sandboxHeap, leaked: false };
-
-      const nextLogs = [
-        `${targetVar} := ${sourceVar}: ${targetVar} ahora apunta a ${sourceAddr} (compartido con ${sourceVar}).`,
-        ...(leaked
-          ? [
-              `⚠️ FUGA DE MEMORIA: Al reasignar ${targetVar}, el bloque ${oldAddr} quedó huérfano.`
-            ]
-          : []),
-        ...state.sandboxLogs
-      ];
-      return {
-        ...state,
-        sandboxStack: nextStack,
-        sandboxHeap: nextHeap,
-        sandboxLogs: nextLogs
-      };
-    }
-
-    case 'SANDBOX_RESET':
-      return {
-        ...state,
-        sandboxStack: { p1: 'nil', p2: 'nil' },
-        sandboxHeap: [],
-        sandboxLogs: ['Sandbox reiniciado. p1 y p2 valen nil en el Stack.']
-      };
-
-    default:
-      return state;
-  }
-}
 
 const SLOT_STYLES = {
   valid: {
@@ -543,7 +283,7 @@ function SandboxPointerToolbar({ pointerName, accentTextClass, dispatch }) {
 }
 
 export default function MemorySimulator({
-  initialMode = MEMORY_MODES.GUIDED,
+  initialMode = MEMORY_MODES.FUNDAMENTALS,
   initialScenarioId,
   initialStepIndex = 0
 } = {}) {
@@ -619,18 +359,18 @@ export default function MemorySimulator({
             <button
               type="button"
               onClick={() =>
-                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.GUIDED })
+                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS })
               }
-              aria-pressed={mode === MEMORY_MODES.GUIDED}
+              aria-pressed={mode !== MEMORY_MODES.SANDBOX}
               className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-2 ${
-                mode === MEMORY_MODES.GUIDED
+                mode !== MEMORY_MODES.SANDBOX
                   ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100 shadow-lab-highlight'
                   : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
               }`}
             >
               <Layers
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  mode === MEMORY_MODES.GUIDED ? 'text-blue-400' : 'text-zinc-500'
+                  mode !== MEMORY_MODES.SANDBOX ? 'text-blue-400' : 'text-zinc-500'
                 }`}
                 aria-hidden="true"
               />
@@ -661,7 +401,7 @@ export default function MemorySimulator({
           </div>
         </div>
 
-        {mode === MEMORY_MODES.GUIDED && (
+        {mode !== MEMORY_MODES.SANDBOX && (
           <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-white/[0.08]">
             {MEMORY_SCENARIOS.map((s) => {
               const isSelected = selectedScenarioId === s.id;
@@ -687,7 +427,7 @@ export default function MemorySimulator({
         )}
       </div>
 
-      {mode === MEMORY_MODES.GUIDED ? (
+      {mode !== MEMORY_MODES.SANDBOX ? (
         /* Guided Scenarios Mode */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Inspector: Stack vs Heap (8 cols) */}
