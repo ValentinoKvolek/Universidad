@@ -426,7 +426,8 @@ test('AC3 - Puntero colgante vía .sig hacia nodo liberado sin punteros de stack
     kind: 'list'
   });
 
-  assert.doesNotMatch(html, /w-3 h-0\.5 bg-slate-600/);
+  assert.doesNotMatch(html, /w-3 h-px bg-zinc-600/);
+  assert.doesNotMatch(html, /bg-lab-elevated[^>]*>nil</);
   assert.match(html, /Puntero colgante \(n1\^\.sig → n2, liberado\)/);
   assert.match(html, /Memoria liberada \/ puntero colgante/);
   assert.match(html, /n1\^\.sig/);
@@ -517,13 +518,13 @@ test('AC1 - Ciclo en subgrafo fuera de listOrder mantiene nil en lista principal
   assert.match(html, /Nodo huérfano \/ fuga de memoria \(en ciclo\)/);
 });
 
-test('AC4 - Usa exclusivamente colores Tailwind de la paleta slate/blue/emerald/amber/red y scroll overflow-x-auto', async () => {
+test('AC4 - Usa exclusivamente colores Tailwind de la paleta lab/zinc/slate/blue/emerald/amber/red/white y scroll overflow-x-auto', async () => {
   const fs = await import('node:fs');
   const componentPath = path.resolve(__dirname, '../src/components/PracticeVisualArena.jsx');
   const source = fs.readFileSync(componentPath, 'utf8');
 
   const colorMatches = source.match(
-    /(?:bg|text|border|ring|from|to|via)-(?:(?!slate|blue|emerald|amber|red)[a-z]+-\d+|(?:violet|rose|purple|pink|indigo|cyan|green|yellow|gray|zinc|neutral|stone|orange|teal|sky|fuchsia|lime|white|black)\b)/g
+    /(?:bg|text|border|ring|from|to|via)-(?:(?!lab-|zinc-|slate-|blue-|emerald-|amber-|red-|white-)[a-z]+-\d+|(?:violet|rose|purple|pink|indigo|cyan|green|yellow|gray|neutral|stone|orange|teal|sky|fuchsia|lime|black|unlp)\b)/g
   );
   assert.equal(
     colorMatches,
@@ -531,4 +532,9 @@ test('AC4 - Usa exclusivamente colores Tailwind de la paleta slate/blue/emerald/
     `Se encontraron colores fuera de la paleta permitida: ${JSON.stringify(colorMatches)}`
   );
   assert.match(source, /overflow-x-auto/);
+  assert.match(source, /bg-lab-inset/);
+  assert.match(source, /bg-lab-surface/);
+  assert.match(source, /bg-lab-elevated/);
+  assert.match(source, /lab-dot-grid/);
+  assert.match(source, /tabular-nums/);
 });

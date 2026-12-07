@@ -12,18 +12,18 @@ import {
 } from 'lucide-react';
 
 const POINTER_STYLES = {
-  act: 'bg-blue-500/30 text-blue-300 border-blue-400',
-  ant: 'bg-amber-500/30 text-amber-300 border-amber-400',
-  nue: 'bg-emerald-500/30 text-emerald-300 border-emerald-400',
-  aux: 'bg-red-500/30 text-red-300 border-red-400'
+  act: 'bg-blue-500/20 text-blue-300 border-blue-500/60',
+  ant: 'bg-amber-500/20 text-amber-300 border-amber-500/60',
+  nue: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/60',
+  aux: 'bg-red-500/20 text-red-300 border-red-500/60'
 };
 
 const VECTOR_INDEX_VARS = [
-  { key: 'pri', label: 'pri', style: 'bg-emerald-500/20 text-emerald-300 border-emerald-500' },
-  { key: 'medio', label: 'medio', style: 'bg-amber-500/30 text-amber-300 border-amber-500' },
-  { key: 'ult', label: 'ult', style: 'bg-red-500/20 text-red-300 border-red-500' },
-  { key: 'pos', label: 'pos', style: 'bg-blue-500/20 text-blue-300 border-blue-500' },
-  { key: 'i', label: 'i', style: 'bg-slate-600/40 text-slate-200 border-slate-400' }
+  { key: 'pri', label: 'pri', style: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/70' },
+  { key: 'medio', label: 'medio', style: 'bg-amber-500/20 text-amber-300 border-amber-500/70' },
+  { key: 'ult', label: 'ult', style: 'bg-red-500/15 text-red-300 border-red-500/70' },
+  { key: 'pos', label: 'pos', style: 'bg-blue-500/15 text-blue-300 border-blue-500/70' },
+  { key: 'i', label: 'i', style: 'bg-lab-elevated text-zinc-200 border-white/[0.15]' }
 ];
 
 const ERROR_TYPE_LABELS = {
@@ -37,7 +37,7 @@ const ERROR_TYPE_LABELS = {
 };
 
 function getPointerBadgeStyle(name) {
-  return POINTER_STYLES[name.toLowerCase()] || 'bg-slate-700/60 text-slate-200 border-slate-500';
+  return POINTER_STYLES[name.toLowerCase()] || 'bg-lab-elevated text-zinc-200 border-white/[0.15]';
 }
 
 function formatNodeValue(node, kind) {
@@ -101,9 +101,9 @@ function getVariableValueClass(val) {
     return 'text-red-300 font-semibold';
   }
   if (val === null) {
-    return 'text-slate-400';
+    return 'text-zinc-400';
   }
-  return 'text-blue-300 font-semibold';
+  return 'text-blue-300 font-semibold tabular-nums';
 }
 
 function findHeadPointerKey(pointers) {
@@ -138,7 +138,7 @@ function PointerBadgesRow({ names }) {
       {names.map((name) => (
         <span
           key={name}
-          className={`px-1.5 py-0.5 border text-[11px] font-mono font-bold rounded shadow-sm ${getPointerBadgeStyle(name)}`}
+          className={`px-1.5 py-0.5 border text-[11px] font-mono tabular-nums font-bold rounded tracking-tight ${getPointerBadgeStyle(name)}`}
         >
           {name}
         </span>
@@ -150,7 +150,7 @@ function PointerBadgesRow({ names }) {
 function renderSigFooter(node, heap) {
   if (!node.sig) {
     return (
-      <span className="text-[10px] font-mono text-slate-400 mt-1">
+      <span className="text-[10px] font-mono tabular-nums text-zinc-400 mt-1.5">
         {node.id} → nil
       </span>
     );
@@ -159,13 +159,13 @@ function renderSigFooter(node, heap) {
   const isDanglingSig = typeof node.sig === 'string' && (!target || target.freed);
   if (isDanglingSig) {
     return (
-      <span className="text-[10px] font-mono text-red-300 font-semibold mt-1">
+      <span className="text-[10px] font-mono tabular-nums text-red-300 font-semibold mt-1.5">
         {node.id} → {node.sig} (puntero colgante)
       </span>
     );
   }
   return (
-    <span className="text-[10px] font-mono text-slate-400 mt-1">
+    <span className="text-[10px] font-mono tabular-nums text-zinc-400 mt-1.5">
       {node.id} → {node.sig}
     </span>
   );
@@ -260,38 +260,38 @@ function LinkedListArena({ step, kind }) {
         <div className="w-fit min-w-full m-auto flex items-center justify-center gap-2.5 sm:gap-3 pt-8 pb-3 px-2">
           {/* Head Pointer L */}
           <div className="flex flex-col items-center shrink-0">
-            <span className="text-xs font-mono font-bold text-emerald-400 mb-1">
+            <span className="text-xs font-mono tabular-nums font-bold text-emerald-400 mb-1">
               {headKey.toUpperCase()}
             </span>
             <div
-              className={`w-7 h-7 rounded-full border-2 flex items-center justify-center text-xs font-mono ${
+              className={`w-7 h-7 rounded-md border flex items-center justify-center text-xs font-mono tabular-nums ${
                 headDangling
-                  ? 'bg-red-500/20 border-red-500 text-red-300'
+                  ? 'bg-red-500/15 border-red-500/80 text-red-300'
                   : headUninitialized
-                  ? 'bg-amber-500/20 border-amber-500 text-amber-300'
-                  : 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                  ? 'bg-amber-500/15 border-amber-500/70 text-amber-300'
+                  : 'bg-emerald-500/15 border-emerald-500/70 text-emerald-300'
               }`}
             >
               ●
             </div>
-            <span className="text-[10px] text-slate-500 font-mono mt-1">puntero</span>
+            <span className="text-[10px] text-zinc-500 font-mono mt-1">puntero</span>
           </div>
 
-          <ArrowRight className="w-4 h-4 text-slate-500 shrink-0" />
+          <ArrowRight className="w-4 h-4 text-zinc-500 shrink-0" />
 
           {listOrder.length === 0 ? (
             headDangling ? (
-              <span className="px-2.5 py-1 bg-red-950/60 border border-red-500/70 text-red-300 rounded-lg text-xs font-mono font-semibold flex items-center gap-1.5">
+              <span className="px-2.5 py-1 bg-red-950/50 border border-red-500/70 text-red-300 rounded-md text-xs font-mono tabular-nums font-semibold flex items-center gap-1.5">
                 <AlertOctagon className="w-3.5 h-3.5 text-red-400" />
                 Puntero colgante ({headVal}
                 {headPointsToMissing ? ' inexistente' : ''})
               </span>
             ) : headUninitialized ? (
-              <span className="px-2.5 py-1 bg-amber-950/40 border border-amber-500/50 text-amber-300 rounded-lg text-xs font-mono">
+              <span className="px-2.5 py-1 bg-amber-950/30 border border-amber-500/50 text-amber-300 rounded-md text-xs font-mono">
                 sin inicializar
               </span>
             ) : (
-              <span className="px-2.5 py-1 bg-slate-800 border border-slate-700 text-slate-300 rounded-lg text-xs font-mono font-bold">
+              <span className="px-2.5 py-1 bg-lab-elevated border border-white/[0.08] text-zinc-300 rounded-md text-xs font-mono font-bold">
                 nil
               </span>
             )
@@ -301,17 +301,22 @@ function LinkedListArena({ step, kind }) {
                 const node = heap[nodeId] || { id: nodeId };
                 const ptrNames = otherPtrsByNode.get(nodeId) || [];
                 const isAct = ptrNames.some((p) => p.toLowerCase() === 'act');
+                const isAnt = ptrNames.some((p) => p.toLowerCase() === 'ant');
                 const isNue = ptrNames.some((p) => p.toLowerCase() === 'nue');
                 const isNodeCycle = Boolean(node.isCycle);
 
-                let cardStyle = 'border-slate-700 bg-slate-900 text-slate-200';
+                let cardStyle = 'border-white/[0.12] bg-lab-surface text-zinc-100';
                 if (isNodeCycle) {
-                  cardStyle = 'border-red-500 bg-red-950/30 text-red-100 ring-1 ring-red-500/40';
+                  cardStyle = 'border-red-500 bg-red-950/25 text-red-100 ring-1 ring-red-500/40';
                 } else if (isNue) {
                   cardStyle =
-                    'border-emerald-400 bg-emerald-950/30 text-emerald-100 ring-1 ring-emerald-500/30';
+                    'border-emerald-400/80 bg-emerald-950/20 text-emerald-100 ring-1 ring-emerald-500/30';
                 } else if (isAct) {
-                  cardStyle = 'border-blue-400 bg-blue-950/30 text-slate-50';
+                  cardStyle =
+                    'border-blue-400/80 bg-blue-950/25 text-zinc-100 ring-1 ring-blue-500/30';
+                } else if (isAnt) {
+                  cardStyle =
+                    'border-amber-400/70 bg-amber-950/15 text-amber-100 ring-1 ring-amber-500/20';
                 }
 
                 return (
@@ -321,23 +326,23 @@ function LinkedListArena({ step, kind }) {
                         <PointerBadgesRow names={ptrNames} />
                       </div>
                       <div
-                        className={`min-w-[6.5rem] max-w-[14rem] h-16 rounded-xl border-2 flex overflow-hidden shadow-md transition-all ${cardStyle}`}
+                        className={`min-w-[6.5rem] max-w-[14rem] h-14 rounded-lg border flex overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-all ${cardStyle}`}
                       >
-                        <div className="flex-1 px-2.5 flex items-center justify-center font-mono font-bold text-xs sm:text-sm border-r border-slate-700/60 bg-slate-800/40 whitespace-nowrap">
+                        <div className="flex-1 px-2.5 flex items-center justify-center font-mono tabular-nums font-bold text-xs sm:text-sm border-r border-white/[0.08] bg-lab-elevated/70 whitespace-nowrap">
                           {formatNodeValue(node, kind)}
                         </div>
-                        <div className="w-10 shrink-0 flex items-center justify-center font-mono text-[10px] text-slate-400 bg-slate-950/40">
+                        <div className="w-10 shrink-0 flex items-center justify-center font-mono text-[10px] text-zinc-400 bg-lab-inset/90">
                           ^sig
                         </div>
                       </div>
-                      <span className="block text-center text-[10px] font-mono text-slate-500 mt-1">
+                      <span className="block text-center text-[10px] font-mono tabular-nums text-zinc-500 mt-1">
                         {nodeId}
                       </span>
                     </div>
 
                     {idx < listOrder.length - 1 && (
                       <div className="flex items-center shrink-0 mb-4">
-                        <div className="w-4 h-0.5 bg-blue-500/60" />
+                        <div className="w-4 h-px bg-blue-500/60" />
                         <ArrowRight className="w-4 h-4 text-blue-400 -ml-1" />
                       </div>
                     )}
@@ -348,16 +353,16 @@ function LinkedListArena({ step, kind }) {
               {/* Terminator: Cycle, Dangling .sig, or nil */}
               {listCycleTarget ? (
                 <div className="flex items-center shrink-0 mb-4 ml-1">
-                  <div className="w-3 h-0.5 bg-red-500/70" />
-                  <span className="px-2.5 py-1 bg-red-950/70 border border-red-500 text-red-200 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shadow-sm">
+                  <div className="w-3 h-px bg-red-500/70" />
+                  <span className="px-2.5 py-1 bg-red-950/60 border border-red-500 text-red-200 rounded-md text-xs font-mono tabular-nums font-bold flex items-center gap-1.5">
                     <RefreshCw className="w-3.5 h-3.5 text-red-400" />
                     Ciclo detectado → {listCycleTarget}
                   </span>
                 </div>
               ) : lastSigDangling ? (
                 <div className="flex items-center shrink-0 mb-4 ml-1">
-                  <div className="w-3 h-0.5 bg-red-500/70" />
-                  <span className="px-2.5 py-1 bg-red-950/70 border border-red-500 text-red-200 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 shadow-sm">
+                  <div className="w-3 h-px bg-red-500/70" />
+                  <span className="px-2.5 py-1 bg-red-950/60 border border-red-500 text-red-200 rounded-md text-xs font-mono tabular-nums font-bold flex items-center gap-1.5">
                     <AlertOctagon className="w-3.5 h-3.5 text-red-400 shrink-0" />
                     Puntero colgante ({lastId}^.sig → {lastSig}
                     {lastSigPointsToFreed ? ', liberado' : ', inexistente'})
@@ -365,8 +370,8 @@ function LinkedListArena({ step, kind }) {
                 </div>
               ) : (
                 <div className="flex items-center shrink-0 mb-4 ml-1">
-                  <div className="w-3 h-0.5 bg-slate-600" />
-                  <span className="px-2 py-1 bg-slate-800 border border-slate-700 text-slate-300 rounded text-xs font-mono font-bold">
+                  <div className="w-3 h-px bg-zinc-600" />
+                  <span className="px-2 py-1 bg-lab-elevated border border-white/[0.08] text-zinc-300 rounded text-xs font-mono font-bold">
                     nil
                   </span>
                 </div>
@@ -378,17 +383,17 @@ function LinkedListArena({ step, kind }) {
 
       {/* Pointers that are nil, uninitialized, or dangling to missing heap IDs */}
       {(nilOrUninitPointers.length > 0 || invalidPointers.length > 0) && (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono">
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono tabular-nums">
           {nilOrUninitPointers.map(([name, val]) => (
             <span
               key={name}
-              className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-slate-300 flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded-md bg-lab-surface border border-white/[0.08] text-zinc-300 flex items-center gap-1.5"
             >
               <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${getPointerBadgeStyle(name)}`}>
                 {name}
               </span>
-              <span className="text-slate-500">=</span>
-              <span className={val === undefined ? 'text-amber-300/90 italic' : 'text-slate-300'}>
+              <span className="text-zinc-500">=</span>
+              <span className={val === undefined ? 'text-amber-300/90 italic' : 'text-zinc-300'}>
                 {val === undefined ? 'sin inicializar' : 'nil'}
               </span>
             </span>
@@ -396,7 +401,7 @@ function LinkedListArena({ step, kind }) {
           {invalidPointers.map(([name, val]) => (
             <span
               key={name}
-              className="px-2.5 py-1 rounded-lg bg-red-950/60 border border-red-500/70 text-red-200 flex items-center gap-1.5"
+              className="px-2.5 py-1 rounded-md bg-red-950/50 border border-red-500/70 text-red-200 flex items-center gap-1.5"
             >
               <AlertOctagon className="w-3.5 h-3.5 text-red-400 shrink-0" />
               <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${getPointerBadgeStyle(name)}`}>
@@ -414,10 +419,10 @@ function LinkedListArena({ step, kind }) {
         orphanNodes.length > 0 ||
         danglingFreedNodes.length > 0 ||
         (hasCycle && !listCycleTarget)) && (
-        <div className="pt-3 border-t border-slate-800/80 space-y-3">
+        <div className="pt-3 border-t border-white/[0.08] space-y-3">
           {hasCycle && !listCycleTarget && (
             <div className="flex justify-center">
-              <span className="px-3 py-1 bg-red-950/70 border border-red-500 text-red-200 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5">
+              <span className="px-3 py-1 bg-red-950/60 border border-red-500 text-red-200 rounded-md text-xs font-mono font-bold flex items-center gap-1.5">
                 <RefreshCw className="w-3.5 h-3.5 text-red-400" />
                 Ciclo detectado en punteros .sig
               </span>
@@ -432,10 +437,10 @@ function LinkedListArena({ step, kind }) {
                 return (
                   <div
                     key={node.id}
-                    className={`flex flex-col items-center p-3 rounded-xl border ${
+                    className={`flex flex-col items-center p-3 rounded-lg border ${
                       isNodeCycle
-                        ? 'bg-red-950/30 border-red-500/80'
-                        : 'bg-amber-950/20 border-amber-500/40'
+                        ? 'bg-red-950/25 border-red-500/80'
+                        : 'bg-lab-surface border-amber-500/40'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 mb-2">
@@ -457,17 +462,17 @@ function LinkedListArena({ step, kind }) {
                       }`}
                     />
                     <div
-                      className={`min-w-[6.5rem] max-w-[14rem] h-14 rounded-xl border-2 flex overflow-hidden shadow-md ${
+                      className={`min-w-[6.5rem] max-w-[14rem] h-14 rounded-lg border flex overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${
                         isNodeCycle
-                          ? 'border-red-500 bg-red-950/40 text-red-100 ring-1 ring-red-500/40'
-                          : 'border-amber-400 bg-amber-950/40 text-amber-100'
+                          ? 'border-red-500 bg-red-950/35 text-red-100 ring-1 ring-red-500/40'
+                          : 'border-amber-400/80 bg-amber-950/25 text-amber-100'
                       }`}
                     >
-                      <div className="flex-1 px-2.5 flex items-center justify-center font-mono font-bold text-xs sm:text-sm border-r border-slate-700/60 bg-slate-800/40 whitespace-nowrap">
+                      <div className="flex-1 px-2.5 flex items-center justify-center font-mono tabular-nums font-bold text-xs sm:text-sm border-r border-white/[0.08] bg-lab-elevated/70 whitespace-nowrap">
                         {formatNodeValue(node, kind)}
                       </div>
                       <div
-                        className={`w-10 shrink-0 flex items-center justify-center font-mono text-[10px] bg-slate-950/40 ${
+                        className={`w-10 shrink-0 flex items-center justify-center font-mono text-[10px] bg-lab-inset/90 ${
                           isNodeCycle ? 'text-red-300' : 'text-amber-300'
                         }`}
                       >
@@ -485,7 +490,7 @@ function LinkedListArena({ step, kind }) {
                 return (
                   <div
                     key={node.id}
-                    className="flex flex-col items-center p-3 rounded-xl bg-red-950/25 border border-red-500/70"
+                    className="flex flex-col items-center p-3 rounded-lg bg-red-950/20 border border-red-500/70"
                   >
                     <div className="flex items-center gap-1.5 mb-2">
                       {isNodeCycle ? (
@@ -504,14 +509,14 @@ function LinkedListArena({ step, kind }) {
                       </div>
                     )}
                     <div
-                      className={`min-w-[6.5rem] max-w-[14rem] h-14 rounded-xl border-2 border-red-500/80 bg-red-950/40 text-red-100 flex overflow-hidden shadow-md ${
+                      className={`min-w-[6.5rem] max-w-[14rem] h-14 rounded-lg border border-red-500/80 bg-red-950/30 text-red-100 flex overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${
                         isNodeCycle ? 'ring-1 ring-red-500/40' : ''
                       }`}
                     >
-                      <div className="flex-1 px-2.5 flex items-center justify-center font-mono font-bold text-xs sm:text-sm border-r border-red-800/60 bg-slate-900/50 whitespace-nowrap">
+                      <div className="flex-1 px-2.5 flex items-center justify-center font-mono tabular-nums font-bold text-xs sm:text-sm border-r border-red-500/30 bg-lab-elevated/60 whitespace-nowrap">
                         {formatNodeValue(node, kind)}
                       </div>
-                      <div className="w-10 shrink-0 flex items-center justify-center font-mono text-[10px] text-red-300 bg-slate-950/50">
+                      <div className="w-10 shrink-0 flex items-center justify-center font-mono text-[10px] text-red-300 bg-lab-inset/80">
                         ^sig
                       </div>
                     </div>
@@ -524,7 +529,7 @@ function LinkedListArena({ step, kind }) {
               {danglingFreedNodes.map(({ node, ptrs, sigRefs }) => (
                 <div
                   key={node.id}
-                  className="flex flex-col items-center p-3 rounded-xl bg-red-950/40 border border-red-500"
+                  className="flex flex-col items-center p-3 rounded-lg bg-red-950/30 border border-red-500"
                 >
                   <div className="flex items-center gap-1.5 mb-2">
                     <Trash2 className="w-3.5 h-3.5 text-red-400 shrink-0" />
@@ -538,22 +543,22 @@ function LinkedListArena({ step, kind }) {
                       {sigRefs.map((refLabel) => (
                         <span
                           key={refLabel}
-                          className="px-1.5 py-0.5 border text-[11px] font-mono font-bold rounded shadow-sm bg-red-500/30 text-red-200 border-red-400"
+                          className="px-1.5 py-0.5 border text-[11px] font-mono tabular-nums font-bold rounded bg-red-500/20 text-red-200 border-red-400"
                         >
                           {refLabel}
                         </span>
                       ))}
                     </div>
                   )}
-                  <div className="min-w-[6.5rem] max-w-[14rem] h-14 rounded-xl border-2 border-dashed border-red-500 bg-red-950/50 text-red-200 flex overflow-hidden shadow-md opacity-90">
-                    <div className="flex-1 px-2.5 flex items-center justify-center font-mono font-bold text-xs sm:text-sm line-through border-r border-red-800/60 bg-slate-950/50 whitespace-nowrap">
+                  <div className="min-w-[6.5rem] max-w-[14rem] h-14 rounded-lg border border-dashed border-red-500 bg-red-950/40 text-red-200 flex overflow-hidden opacity-90">
+                    <div className="flex-1 px-2.5 flex items-center justify-center font-mono tabular-nums font-bold text-xs sm:text-sm line-through border-r border-red-500/30 bg-lab-inset/80 whitespace-nowrap">
                       {formatNodeValue(node, kind)}
                     </div>
-                    <div className="w-10 shrink-0 flex items-center justify-center font-mono text-[10px] text-red-300 line-through bg-slate-950/60">
+                    <div className="w-10 shrink-0 flex items-center justify-center font-mono text-[10px] text-red-300 line-through bg-lab-inset/90">
                       ^sig
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono text-red-300/80 mt-1">
+                  <span className="text-[10px] font-mono tabular-nums text-red-300/80 mt-1.5">
                     {node.id} (dispose)
                   </span>
                 </div>
@@ -573,7 +578,7 @@ function VectorArena({ step }) {
 
   if (!vec) {
     return (
-      <div className="py-6 text-center text-xs font-mono text-slate-400">
+      <div className="py-6 text-center text-xs font-mono text-zinc-400">
         Sin datos de vector disponibles en este paso.
       </div>
     );
@@ -594,7 +599,7 @@ function VectorArena({ step }) {
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="w-full overflow-x-auto pb-2">
-        <div className="w-fit min-w-full m-auto flex items-end justify-center gap-1.5 p-2.5 bg-slate-900/80 border border-slate-800 rounded-xl">
+        <div className="w-fit min-w-full m-auto flex items-end justify-center gap-1.5 p-2.5 bg-lab-surface border border-white/[0.08] rounded-lg">
           {cells.map((val, zeroIdx) => {
             const idx1 = zeroIdx + 1;
             const matchingMarkers = VECTOR_INDEX_VARS.filter(
@@ -605,17 +610,17 @@ function VectorArena({ step }) {
             const isMedio = variables.medio === idx1;
             const isCellError = isRangeError && (isActive || isModified);
 
-            let cellStyle = 'border-dashed border-slate-800 bg-slate-950/50 text-slate-600';
+            let cellStyle = 'border-dashed border-white/[0.08] bg-lab-inset text-zinc-600';
             if (isCellError) {
-              cellStyle = 'border-red-500 bg-red-950/50 text-red-200 ring-2 ring-red-500/40';
+              cellStyle = 'border-red-500 bg-red-950/40 text-red-200 ring-1 ring-red-500/40';
             } else if (isModified) {
               cellStyle =
-                'border-emerald-400 bg-emerald-950/50 text-emerald-200 ring-2 ring-emerald-400/30';
+                'border-emerald-400/80 bg-emerald-950/30 text-emerald-200 ring-1 ring-emerald-400/30';
             } else if (isActive || isMedio) {
               cellStyle =
-                'border-amber-400 bg-amber-950/50 text-amber-200 ring-2 ring-amber-400/40';
+                'border-amber-400/80 bg-amber-950/30 text-amber-200 ring-1 ring-amber-400/30';
             } else if (val !== null && val !== undefined) {
-              cellStyle = 'border-slate-700 bg-slate-800 text-slate-50';
+              cellStyle = 'border-white/[0.15] bg-lab-elevated text-zinc-100';
             }
 
             return (
@@ -624,7 +629,7 @@ function VectorArena({ step }) {
                   {matchingMarkers.map((marker) => (
                     <span
                       key={marker.key}
-                      className={`text-[10px] border px-1 rounded font-mono font-bold ${marker.style}`}
+                      className={`text-[10px] border px-1 rounded font-mono tabular-nums font-bold ${marker.style}`}
                     >
                       {marker.label}
                     </span>
@@ -632,12 +637,14 @@ function VectorArena({ step }) {
                 </div>
 
                 <div
-                  className={`w-14 h-14 rounded-lg border-2 flex items-center justify-center font-mono font-bold text-base transition-all ${cellStyle}`}
+                  className={`w-14 h-14 rounded-md border flex items-center justify-center font-mono tabular-nums font-bold text-base transition-all ${cellStyle}`}
                 >
                   {val !== null && val !== undefined ? String(val) : '∅'}
                 </div>
 
-                <span className="text-[11px] text-slate-400 font-mono mt-1">[{idx1}]</span>
+                <span className="text-[11px] text-zinc-400 font-mono tabular-nums mt-1">
+                  [{idx1}]
+                </span>
               </div>
             );
           })}
@@ -645,14 +652,14 @@ function VectorArena({ step }) {
       </div>
 
       {/* Vector dimensions and index status */}
-      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono">
-        <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300">
-          dimL = <strong className="text-blue-400">{dimL}</strong> | dimF ={' '}
-          <strong className="text-slate-100">{dimF}</strong>
+      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono tabular-nums">
+        <span className="px-2.5 py-1 rounded-md bg-lab-surface border border-white/[0.08] text-zinc-300">
+          dimL = <strong className="text-blue-400 tabular-nums">{dimL}</strong> | dimF ={' '}
+          <strong className="text-zinc-100 tabular-nums">{dimF}</strong>
         </span>
 
         {isRangeError ? (
-          <span className="px-2.5 py-1 rounded-lg bg-red-950/60 border border-red-500 text-red-200 flex items-center gap-1.5 font-semibold">
+          <span className="px-2.5 py-1 rounded-md bg-red-950/60 border border-red-500 text-red-200 flex items-center gap-1.5 font-semibold">
             <AlertTriangle className="w-3.5 h-3.5 text-red-400" />
             Fuera de rango (1..{dimF})
             {outOfRangeVars.length > 0 &&
@@ -660,7 +667,7 @@ function VectorArena({ step }) {
           </span>
         ) : (
           outOfRangeVars.length > 0 && (
-            <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-slate-300">
+            <span className="px-2.5 py-1 rounded-md bg-lab-surface border border-white/[0.1] text-zinc-300">
               Índice sin celda (1..{dimF}):{' '}
               {outOfRangeVars.map((v) => `${v.label}=${variables[v.key]}`).join(', ')}
             </span>
@@ -678,17 +685,17 @@ function VariablesStrip({ variables }) {
   }
 
   return (
-    <div className="pt-3 border-t border-slate-800/80">
-      <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-2">
+    <div className="pt-3 border-t border-white/[0.08]">
+      <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-400 mb-2">
         Variables y Parámetros
       </div>
       <div className="flex flex-wrap gap-2">
         {entries.map(([name, val]) => (
           <div
             key={name}
-            className="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-800 text-xs font-mono flex items-center gap-1.5"
+            className="px-2.5 py-1 rounded-md bg-lab-surface border border-white/[0.08] text-xs font-mono tabular-nums flex items-center gap-1.5"
           >
-            <span className="text-slate-400">{name}:</span>
+            <span className="text-zinc-400">{name}:</span>
             <span className={getVariableValueClass(val)}>{formatScalarValue(val)}</span>
           </div>
         ))}
@@ -703,12 +710,12 @@ function OutputConsole({ output }) {
   }
 
   return (
-    <div className="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden shadow-inner">
-      <div className="px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 flex items-center gap-2 text-[11px] font-mono font-semibold text-emerald-300">
+    <div className="bg-lab-inset border border-white/[0.08] rounded-lg overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+      <div className="px-3 py-1.5 bg-lab-surface border-b border-white/[0.08] flex items-center gap-2 text-[11px] font-mono font-semibold text-emerald-300">
         <Terminal className="w-3.5 h-3.5 text-emerald-400" />
         <span>Consola (writeln)</span>
       </div>
-      <div className="p-3 font-mono text-xs text-slate-200 space-y-1 max-h-36 overflow-y-auto">
+      <div className="p-3 font-mono tabular-nums text-xs text-zinc-200 space-y-1 max-h-36 overflow-y-auto">
         {output.map((line, idx) => (
           <div key={idx} className="flex items-start gap-2">
             <span className="text-emerald-500/70 select-none">&gt;</span>
@@ -728,8 +735,8 @@ function ErrorBanner({ error }) {
   const typeLabel = ERROR_TYPE_LABELS[error.type] || 'Error de Simulación';
 
   return (
-    <div className="rounded-xl border border-red-500/70 bg-red-950/50 p-3.5 flex items-start gap-3 text-red-100">
-      <div className="p-1.5 rounded-lg bg-red-500/20 border border-red-500/40 text-red-300 shrink-0 mt-0.5">
+    <div className="rounded-lg border border-red-500/70 bg-red-950/40 p-3.5 flex items-start gap-3 text-red-100">
+      <div className="p-1.5 rounded-md bg-red-500/15 border border-red-500/40 text-red-300 shrink-0 mt-0.5">
         <AlertTriangle className="w-4 h-4 text-amber-400" />
       </div>
       <div className="space-y-1 text-xs sm:text-sm min-w-0">
@@ -738,12 +745,12 @@ function ErrorBanner({ error }) {
             {typeLabel}
           </span>
           {error.code && (
-            <span className="px-2 py-0.5 rounded bg-red-500/25 border border-red-400/60 font-mono font-bold text-[11px] text-amber-200">
+            <span className="px-2 py-0.5 rounded bg-red-500/20 border border-red-400/60 font-mono tabular-nums font-bold text-[11px] text-amber-200">
               {error.code}
             </span>
           )}
           {error.line && (
-            <span className="px-2 py-0.5 rounded bg-slate-900/80 border border-red-500/40 font-mono text-[11px] text-red-200">
+            <span className="px-2 py-0.5 rounded bg-lab-surface border border-red-500/40 font-mono tabular-nums text-[11px] text-red-200">
               Línea {error.line}
             </span>
           )}
@@ -762,10 +769,10 @@ export default function PracticeVisualArena({ step = null, kind = 'list', hasErr
   const activeError = step?.error || null;
   const isErrorState = Boolean(hasError || activeError);
 
-  const containerClass = `rounded-2xl border p-4 sm:p-6 shadow-inner transition-colors ${
+  const containerClass = `rounded-lg border p-4 sm:p-6 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] lab-dot-grid transition-colors ${
     isErrorState
       ? 'border-red-500/70 bg-red-950/10'
-      : 'border-slate-800/90 bg-slate-950/80'
+      : 'border-white/[0.08] bg-lab-inset'
   }`;
 
   if (!step) {
@@ -773,15 +780,15 @@ export default function PracticeVisualArena({ step = null, kind = 'list', hasErr
       <div className={containerClass}>
         <div className="w-full overflow-x-auto">
           <div className="min-h-[240px] flex flex-col items-center justify-center text-center px-4 py-6">
-            <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mb-3 shadow">
-              <Cpu className="w-6 h-6 text-blue-400" />
+            <div className="w-11 h-11 rounded-lg bg-lab-elevated border border-white/[0.08] flex items-center justify-center mb-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+              <Cpu className="w-5 h-5 text-blue-400" />
             </div>
-            <h4 className="text-sm font-bold text-slate-200">
+            <h4 className="text-sm font-semibold tracking-tight text-zinc-100">
               Arena Visual de Memoria en Tiempo Real
             </h4>
-            <p className="text-xs text-slate-400 mt-1.5 max-w-md leading-relaxed">
+            <p className="text-xs text-zinc-400 mt-1.5 max-w-md leading-relaxed">
               Escribí tu solución en Pascal y presioná{' '}
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/20 border border-blue-500/40 text-blue-300 font-semibold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-500/15 border border-blue-500/40 text-blue-300 font-mono text-[11px] font-medium">
                 <Play className="w-3 h-3" /> Ejecutar y Simular
               </span>{' '}
               para observar nodos, punteros, vectores y variables paso a paso.
