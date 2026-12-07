@@ -11,10 +11,15 @@ const EXPECTED_CHALLENGE_IDS = [
   'eliminar-repetidos',
   'corte-de-control',
   'busqueda-dicotomica',
-  'vector-insertar-corrimiento'
+  'vector-insertar-corrimiento',
+  'agregar-adelante',
+  'agregar-atras',
+  'eliminar-uno-lista',
+  'vector-insertar-ordenado',
+  'vector-eliminar-posicion'
 ];
 
-test('Soluciones canónicas: los 5 desafíos pasan todos sus casos de prueba con trace.length > 1 y sin errores', () => {
+test('Soluciones canónicas: los 10 desafíos pasan todos sus casos de prueba con trace.length > 1 y sin errores', () => {
   assert.deepEqual(
     PRACTICE_CHALLENGES.map((challenge) => challenge.id),
     EXPECTED_CHALLENGE_IDS
@@ -298,4 +303,119 @@ begin
   assert.ok(Number.isInteger(resUnclosed.error.line) && resUnclosed.error.line >= 1);
   assert.equal(typeof resUnclosed.error.message, 'string');
   assert.match(resUnclosed.error.message, /end|inesperado|cerrar|falta/i);
+});
+
+test('Errores clásicos (TASK-004): agregarAdelante, agregarAtras, eliminarUno, insertarOrdenadoVector y eliminarEnVector', () => {
+  // agregarAdelante con ciclo
+  const cycleAdelante = evaluateChallenge(
+    'agregar-adelante',
+    `procedure agregarAdelante(var l: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  l := nue;
+  nue^.sig := l;
+end;`
+  );
+  assert.equal(cycleAdelante.passed, false);
+  assert.equal(cycleAdelante.error?.type, 'memory_cycle');
+
+  // agregarAtras sin nue^.sig := nil y sin ult := nue
+  const missingSigNil = evaluateChallenge(
+    'agregar-atras',
+    `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  if (l = nil) then l := nue else ult^.sig := nue;
+  ult := nue;
+end;`
+  );
+  assert.equal(missingSigNil.passed, false);
+  assert.equal(missingSigNil.error?.type, 'assertion');
+  assert.match(missingSigNil.error.message, /nue\^\.sig\s*:=\s*nil/i);
+
+  const missingUlt = evaluateChallenge(
+    'agregar-atras',
+    `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  if (l = nil) then l := nue else ult^.sig := nue;
+end;`
+  );
+  assert.equal(missingUlt.passed, false);
+  assert.equal(missingUlt.error?.type, 'assertion');
+  assert.match(missingUlt.error.message, /ult/i);
+
+  // eliminarUno sin dispose -> memory_leak
+  const leakElim = evaluateChallenge(
+    'eliminar-uno-lista',
+    `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  act := l;
+  ant := nil;
+  while (act <> nil) and (act^.elem <> valor) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    if (act = l) then l := act^.sig else ant^.sig := act^.sig;
+  end;
+end;`
+  );
+  assert.equal(leakElim.passed, false);
+  assert.equal(leakElim.error?.type, 'memory_leak');
+
+  // insertarOrdenadoVector sin dimL < dimF -> RANGE_CHECK_ERROR
+  const fullInsertOrd = evaluateChallenge(
+    'vector-insertar-ordenado',
+    `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  pos := 1;
+  while (pos <= dimL) and (v[pos] < valor) do
+    pos := pos + 1;
+  for i := dimL downto pos do
+    v[i + 1] := v[i];
+  v[pos] := valor;
+  dimL := dimL + 1;
+  ok := true;
+end;`
+  );
+  assert.equal(fullInsertOrd.passed, false);
+  assert.equal(fullInsertOrd.error?.code, 'RANGE_CHECK_ERROR');
+
+  // eliminarEnVector con for i := pos to dimL -> RANGE_CHECK_ERROR
+  const offByOneDel = evaluateChallenge(
+    'vector-eliminar-posicion',
+    `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  ok := false;
+  if (pos >= 1) and (pos <= dimL) then
+  begin
+    for i := pos to dimL do
+      v[i] := v[i + 1];
+    dimL := dimL - 1;
+    ok := true;
+  end;
+end;`
+  );
+  assert.equal(offByOneDel.passed, false);
+  assert.equal(offByOneDel.error?.code, 'RANGE_CHECK_ERROR');
 });

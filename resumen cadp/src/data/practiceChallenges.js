@@ -63,6 +63,22 @@ function buildElemListState(values, extraArgs = []) {
 }
 
 /**
+ * Construye un estado inicial de heap y argumentos posicionales para listas simples con puntero `ult`.
+ * @param {Array<number>} values Valores iniciales de la lista.
+ * @param {Array<*>} [extraArgs=[]] Argumentos adicionales posteriores a los punteros `l` y `ult`.
+ * @returns {Object} Estado inicial compatible con `simulatePascal`.
+ */
+function buildElemListWithTailState(values, extraArgs = []) {
+  const baseState = buildElemListState(values, extraArgs);
+  const headId = baseState.args[0];
+  const tailId = values.length > 0 ? `n${values.length}` : null;
+  return {
+    args: [headId, tailId, ...extraArgs],
+    heap: baseState.heap
+  };
+}
+
+/**
  * Construye un estado inicial de heap para corte de control (`.dato.codigo`, `.dato.precio`, `.sig`).
  * @param {Array<{codigo: number, precio: number}>} items Ítems ordenados por categoría.
  * @returns {Object} Estado inicial compatible con `simulatePascal`.
@@ -128,6 +144,16 @@ function validateRefParam(ast, paramIndex, expectedLabel) {
     };
   }
   return { valid: true, paramName: param.normalizedName };
+}
+
+function validateRefParams(ast, specs) {
+  for (const [paramIndex, expectedLabel] of specs) {
+    const check = validateRefParam(ast, paramIndex, expectedLabel);
+    if (!check.valid) {
+      return check;
+    }
+  }
+  return { valid: true };
 }
 
 function extractNumbersFromLine(line) {
@@ -286,6 +312,171 @@ function verifyVectorInsert(simResult, ast, expectedVector, expectedDimL, expect
   return { passed: true, actualSummary, message: '' };
 }
 
+function verifyAgregarAdelante(simResult, ast, expectedValues) {
+  const actualValues = extractListValues(simResult.finalState);
+  const actualSummary = `Lista final: ${formatList(actualValues)}`;
+  const refCheck = validateRefParam(ast, 0, 'l');
+  if (!refCheck.valid) {
+    return { passed: false, actualSummary, message: refCheck.message };
+  }
+  if (!arraysEqual(actualValues, expectedValues)) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba la lista ${formatList(expectedValues)}, pero se obtuvo ${formatList(actualValues)}.`
+    };
+  }
+  const newHeadId = simResult.finalState.listOrder[0];
+  if (newHeadId && simResult.finalState.heap[newHeadId]?.sigAssigned === false) {
+    return {
+      passed: false,
+      actualSummary,
+      message: 'Faltó enlazar explícitamente el campo siguiente del nuevo nodo (`nue^.sig := l;`).'
+    };
+  }
+  return { passed: true, actualSummary, message: '' };
+}
+
+function verifyAgregarAtras(simResult, ast, expectedValues) {
+  const actualValues = extractListValues(simResult.finalState);
+  const ultParamName = ast?.params?.[1]?.normalizedName;
+  const ultLabel = ast?.params?.[1]?.name || 'ult';
+  const actualUlt = ultParamName ? simResult.finalState.variables[ultParamName] : undefined;
+  const expectedLastId = simResult.finalState.listOrder.at(-1) ?? null;
+  const formattedUlt = actualUlt === null ? 'nil' : formatVariableValue(actualUlt);
+  const actualSummary = `Lista: ${formatList(actualValues)}, ${ultLabel} = ${formattedUlt}`;
+
+  const refCheck = validateRefParams(ast, [
+    [0, 'l'],
+    [1, 'ult']
+  ]);
+  if (!refCheck.valid) {
+    return { passed: false, actualSummary, message: refCheck.message };
+  }
+  if (!arraysEqual(actualValues, expectedValues)) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba la lista ${formatList(expectedValues)}, pero se obtuvo ${formatList(actualValues)}.`
+    };
+  }
+  if (expectedLastId && simResult.finalState.heap[expectedLastId]?.sigAssigned === false) {
+    return {
+      passed: false,
+      actualSummary,
+      message: 'Faltó inicializar el campo siguiente del nuevo último nodo (`nue^.sig := nil;`). En Pascal quedaría basura de memoria.'
+    };
+  }
+  if (actualUlt !== expectedLastId) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `El puntero \`${ultLabel}\` debe apuntar al último nodo (${expectedLastId || 'nil'}), pero quedó en ${formattedUlt} (¿faltó \`ult := nue;\`?).`
+    };
+  }
+  return { passed: true, actualSummary, message: '' };
+}
+
+function verifyEliminarUno(simResult, ast, expectedValues) {
+  const actualValues = extractListValues(simResult.finalState);
+  const actualSummary = `Lista final: ${formatList(actualValues)}`;
+  const refCheck = validateRefParam(ast, 0, 'l');
+  if (!refCheck.valid) {
+    return { passed: false, actualSummary, message: refCheck.message };
+  }
+  if (!arraysEqual(actualValues, expectedValues)) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba la lista ${formatList(expectedValues)}, pero se obtuvo ${formatList(actualValues)}.`
+    };
+  }
+  return { passed: true, actualSummary, message: '' };
+}
+
+function verifyVectorInsertOrdered(simResult, ast, expectedVector, expectedDimL, expectedOk) {
+  const actualVector = simResult.finalState.vector || [];
+  const dimLName = ast?.params?.[1]?.normalizedName;
+  const okName = ast?.params?.[3]?.normalizedName;
+  const actualDimL = dimLName ? simResult.finalState.variables[dimLName] : undefined;
+  const actualOk = okName ? simResult.finalState.variables[okName] : undefined;
+  const actualSummary = `v = ${formatVector(actualVector)}, dimL = ${formatVariableValue(actualDimL)}, ok = ${formatVariableValue(actualOk)}`;
+
+  const refCheck = validateRefParams(ast, [
+    [0, 'v'],
+    [1, 'dimL'],
+    [3, 'ok']
+  ]);
+  if (!refCheck.valid) {
+    return { passed: false, actualSummary, message: refCheck.message };
+  }
+  if (!arraysEqual(actualVector, expectedVector)) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba vector ${formatVector(expectedVector)}, pero se obtuvo ${formatVector(actualVector)}.`
+    };
+  }
+  if (actualDimL !== expectedDimL) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba dimL = ${expectedDimL}, pero se obtuvo ${formatVariableValue(actualDimL)}.`
+    };
+  }
+  if (actualOk !== expectedOk) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba ok = ${expectedOk}, pero se obtuvo ${formatVariableValue(actualOk)}.`
+    };
+  }
+  return { passed: true, actualSummary, message: '' };
+}
+
+function verifyVectorDeletePosition(simResult, ast, expectedSlice, expectedDimL, expectedOk) {
+  const actualVector = simResult.finalState.vector || [];
+  const dimLName = ast?.params?.[1]?.normalizedName;
+  const okName = ast?.params?.[3]?.normalizedName;
+  const actualDimL = dimLName ? simResult.finalState.variables[dimLName] : undefined;
+  const actualOk = okName ? simResult.finalState.variables[okName] : undefined;
+  const actualLogical =
+    Number.isInteger(actualDimL) && actualDimL >= 0 ? actualVector.slice(0, actualDimL) : actualVector;
+  const actualSummary = `v[1..${actualDimL ?? '?'}] = ${formatVector(actualLogical)}, dimL = ${formatVariableValue(actualDimL)}, ok = ${formatVariableValue(actualOk)}`;
+
+  const refCheck = validateRefParams(ast, [
+    [0, 'v'],
+    [1, 'dimL'],
+    [3, 'ok']
+  ]);
+  if (!refCheck.valid) {
+    return { passed: false, actualSummary, message: refCheck.message };
+  }
+  if (actualDimL !== expectedDimL) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba dimL = ${expectedDimL}, pero se obtuvo ${formatVariableValue(actualDimL)}.`
+    };
+  }
+  if (actualOk !== expectedOk) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaba ok = ${expectedOk}, pero se obtuvo ${formatVariableValue(actualOk)}.`
+    };
+  }
+  const actualSlice = actualVector.slice(0, expectedDimL);
+  if (!arraysEqual(actualSlice, expectedSlice)) {
+    return {
+      passed: false,
+      actualSummary,
+      message: `Se esperaban los elementos lógicos ${formatVector(expectedSlice)}, pero se obtuvo ${formatVector(actualSlice)}.`
+    };
+  }
+  return { passed: true, actualSummary, message: '' };
+}
+
 function appendErrorStep(steps, errorObj, finalState, fallbackLine = 1) {
   const prev = steps.at(-1);
   const line = errorObj.line || prev?.line || fallbackLine;
@@ -321,7 +512,23 @@ function appendErrorStep(steps, errorObj, finalState, fallbackLine = 1) {
 }
 
 /**
- * Definición de los 5 desafíos prácticos correspondientes a los algoritmos canónicos de CADP.
+ * Construye un estado inicial para algoritmos de vectores con `dimL` y `constants.dimF`.
+ * @param {Array<number|null>} values Contenido inicial del vector (su longitud define `dimF`).
+ * @param {number} dimL Dimensión lógica inicial.
+ * @param {Array<*>} [extraArgs=[]] Argumentos posteriores a `v` y `dimL`.
+ * @returns {Object} Estado inicial compatible con `simulatePascal`.
+ */
+function buildVectorTestState(values, dimL, extraArgs = []) {
+  const dimF = values.length;
+  return {
+    args: [{ values: [...values], dimF, dimL }, dimL, ...extraArgs],
+    vector: { values: [...values], dimF, dimL },
+    constants: { dimF }
+  };
+}
+
+/**
+ * Definición de los 10 desafíos prácticos correspondientes a los algoritmos canónicos de CADP.
  */
 export const PRACTICE_CHALLENGES = [
   {
@@ -698,6 +905,330 @@ end;`,
         expectedSummary: 'v = [10, 20, 40, 50, _, _], dimL = 4, exito = false',
         verify: (simResult, ast) =>
           verifyVectorInsert(simResult, ast, [10, 20, 40, 50, null, null], 4, false)
+      }
+    ]
+  },
+  {
+    id: 'agregar-adelante',
+    title: 'Agregar Adelante en Lista Enlazada',
+    category: 'Listas',
+    kind: 'list',
+    prompt:
+      'Implementá `procedure agregarAdelante(var l: lista; d: integer);` para insertar `d` al principio de la lista `l` en O(1). Cada nodo tiene los campos `.elem` (entero) y `.sig` (puntero al siguiente). Asegurate de enlazar el nuevo nodo con `l` antes de actualizar la cabecera para evitar ciclos infinitos y pérdidas de nodos.',
+    starterCode: `procedure agregarAdelante(var l: lista; d: integer);
+var
+  nue: lista;
+begin
+  { Reservá el nodo con new(nue), cargá d, enlazá nue^.sig := l y actualizá l := nue }
+end;`,
+    solutionCode: getCanonicalCode('agregar-adelante'),
+    hints: [
+      'Reservá memoria en el Heap con `new(nue);` y guardá el dato con `nue^.elem := d;`.',
+      'Conectá primero el nuevo nodo al inicio actual: `nue^.sig := l;` antes de mover `l` (funciona tanto si `l` es `nil` como si tiene nodos).',
+      'Actualizá la cabecera con `l := nue;`. ¡Cuidado! Si invertís el orden (`l := nue; nue^.sig := l;`), generás un ciclo infinito sobre el propio nodo y perdés el resto de la lista.'
+    ],
+    mainTest: {
+      id: 'main',
+      name: 'Agregar al principio: [20, 30] + 10',
+      initialState: buildElemListState([20, 30], [10]),
+      expectedSummary: 'Lista: [10, 20, 30], sin ciclos ni fugas',
+      verify: (simResult, ast) => verifyAgregarAdelante(simResult, ast, [10, 20, 30])
+    },
+    edgeTests: [
+      {
+        id: 'edge-empty',
+        name: 'Lista vacía: [] + 15',
+        initialState: buildElemListState([], [15]),
+        expectedSummary: 'Lista: [15], sin ciclos ni fugas',
+        verify: (simResult, ast) => verifyAgregarAdelante(simResult, ast, [15])
+      },
+      {
+        id: 'edge-single',
+        name: 'Lista de 1 elemento: [50] + 25',
+        initialState: buildElemListState([50], [25]),
+        expectedSummary: 'Lista: [25, 50], sin ciclos ni fugas',
+        verify: (simResult, ast) => verifyAgregarAdelante(simResult, ast, [25, 50])
+      },
+      {
+        id: 'edge-duplicate',
+        name: 'Valor duplicado: [10, 20] + 10',
+        initialState: buildElemListState([10, 20], [10]),
+        expectedSummary: 'Lista: [10, 10, 20], sin ciclos ni fugas',
+        verify: (simResult, ast) => verifyAgregarAdelante(simResult, ast, [10, 10, 20])
+      },
+      {
+        id: 'edge-unsorted-append',
+        name: 'Inserción directa sin ordenar: [10, 20, 30] + 99',
+        initialState: buildElemListState([10, 20, 30], [99]),
+        expectedSummary: 'Lista: [99, 10, 20, 30], sin ciclos ni fugas',
+        verify: (simResult, ast) => verifyAgregarAdelante(simResult, ast, [99, 10, 20, 30])
+      }
+    ]
+  },
+  {
+    id: 'agregar-atras',
+    title: 'Agregar Atrás en Lista (con Puntero al Último)',
+    category: 'Listas',
+    kind: 'list',
+    prompt:
+      'Implementá `procedure agregarAtras(var l, ult: lista; d: integer);` para insertar `d` al final de la lista `l` en O(1) manteniendo actualizado el puntero `ult` al último nodo. Recordá inicializar `nue^.sig := nil;`, contemplar el caso de lista vacía (`l = nil`) para evitar RTE 216 y actualizar `ult := nue;`.',
+    starterCode: `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  { Reservá nue, asigná nue^.sig := nil, conectá l o ult^.sig y actualizá ult := nue }
+end;`,
+    solutionCode: getCanonicalCode('agregar-atras'),
+    hints: [
+      'Reservá el nodo con `new(nue); nue^.elem := d;` y cerrá explícitamente su enlace con `nue^.sig := nil;`.',
+      'Si la lista está vacía (`if (l = nil) then l := nue`), asigná `l := nue` para no desreferenciar `ult = nil` (RTE 216); si no, enlazá `ult^.sig := nue;`.',
+      'Al finalizar, actualizá siempre el puntero al último nodo con `ult := nue;`.'
+    ],
+    mainTest: {
+      id: 'main',
+      name: 'Agregar al final: [10, 20] + 30',
+      initialState: buildElemListWithTailState([10, 20], [30]),
+      expectedSummary: 'Lista: [10, 20, 30], ult apunta al nodo 30',
+      verify: (simResult, ast) => verifyAgregarAtras(simResult, ast, [10, 20, 30])
+    },
+    edgeTests: [
+      {
+        id: 'edge-empty',
+        name: 'Lista vacía: [] + 15',
+        initialState: buildElemListWithTailState([], [15]),
+        expectedSummary: 'Lista: [15], l y ult apuntan al único nodo',
+        verify: (simResult, ast) => verifyAgregarAtras(simResult, ast, [15])
+      },
+      {
+        id: 'edge-single',
+        name: 'Lista de 1 elemento: [10] + 25',
+        initialState: buildElemListWithTailState([10], [25]),
+        expectedSummary: 'Lista: [10, 25], ult apunta al nodo 25',
+        verify: (simResult, ast) => verifyAgregarAtras(simResult, ast, [10, 25])
+      },
+      {
+        id: 'edge-duplicate',
+        name: 'Valor duplicado: [10, 20] + 20',
+        initialState: buildElemListWithTailState([10, 20], [20]),
+        expectedSummary: 'Lista: [10, 20, 20], ult apunta al nuevo último nodo',
+        verify: (simResult, ast) => verifyAgregarAtras(simResult, ast, [10, 20, 20])
+      },
+      {
+        id: 'edge-smaller-value',
+        name: 'Agregar valor menor al final: [40, 10, 30] + 5',
+        initialState: buildElemListWithTailState([40, 10, 30], [5]),
+        expectedSummary: 'Lista: [40, 10, 30, 5], ult apunta al nodo 5',
+        verify: (simResult, ast) => verifyAgregarAtras(simResult, ast, [40, 10, 30, 5])
+      }
+    ]
+  },
+  {
+    id: 'eliminar-uno-lista',
+    title: 'Eliminar un Elemento en Lista Enlazada',
+    category: 'Listas',
+    kind: 'list',
+    prompt:
+      'Implementá `procedure eliminarUno(var l: lista; valor: integer);` para buscar la primera aparición de `valor` en `l`, desconectar el nodo encontrado contemplando si es el primero (`act = l`) o uno intermedio/final, y liberar su memoria en el Heap con `dispose(act)` sin provocar RTE 216 ni fugas.',
+    starterCode: `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  { Buscá valor con act y ant respetando (act <> nil), reconectá y liberá con dispose(act) }
+end;`,
+    solutionCode: getCanonicalCode('eliminar-uno-lista'),
+    hints: [
+      'Inicializá `act := l; ant := nil;` y recorré con `while (act <> nil) and (act^.elem <> valor) do` respetando el cortocircuito para evitar RTE 216.',
+      'Solo si encontraste el nodo (`if (act <> nil) then`), verificá `if (act = l) then l := act^.sig else ant^.sig := act^.sig;`.',
+      'Después de reconectar los punteros (y nunca antes de usar `act^.sig`), ejecutá `dispose(act);` para liberar el nodo del Heap sin dejar huérfanos.'
+    ],
+    mainTest: {
+      id: 'main',
+      name: 'Eliminar elemento intermedio: [10, 25, 40] eliminar 25',
+      initialState: buildElemListState([10, 25, 40], [25]),
+      expectedSummary: 'Lista: [10, 40], 0 nodos huérfanos',
+      verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [10, 40])
+    },
+    edgeTests: [
+      {
+        id: 'edge-empty',
+        name: 'Lista vacía: [] eliminar 10',
+        initialState: buildElemListState([], [10]),
+        expectedSummary: 'Lista: [] (sin RTE 216)',
+        verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [])
+      },
+      {
+        id: 'edge-head',
+        name: 'Eliminar primer elemento: [10, 25, 40] eliminar 10',
+        initialState: buildElemListState([10, 25, 40], [10]),
+        expectedSummary: 'Lista: [25, 40], 0 nodos huérfanos',
+        verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [25, 40])
+      },
+      {
+        id: 'edge-tail',
+        name: 'Eliminar último elemento: [10, 25, 40] eliminar 40',
+        initialState: buildElemListState([10, 25, 40], [40]),
+        expectedSummary: 'Lista: [10, 25], 0 nodos huérfanos',
+        verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [10, 25])
+      },
+      {
+        id: 'edge-missing',
+        name: 'Elemento inexistente: [10, 25, 40] eliminar 99',
+        initialState: buildElemListState([10, 25, 40], [99]),
+        expectedSummary: 'Lista: [10, 25, 40] sin cambios',
+        verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [10, 25, 40])
+      },
+      {
+        id: 'edge-duplicates',
+        name: 'Única ocurrencia con repetidos: [10, 25, 25, 40] eliminar 25',
+        initialState: buildElemListState([10, 25, 25, 40], [25]),
+        expectedSummary: 'Lista: [10, 25, 40], 0 nodos huérfanos',
+        verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [10, 25, 40])
+      },
+      {
+        id: 'edge-single',
+        name: 'Lista de 1 elemento: [7] eliminar 7',
+        initialState: buildElemListState([7], [7]),
+        expectedSummary: 'Lista: [], l = nil, 0 nodos huérfanos',
+        verify: (simResult, ast) => verifyEliminarUno(simResult, ast, [])
+      }
+    ]
+  },
+  {
+    id: 'vector-insertar-ordenado',
+    title: 'Inserción Ordenada en Vector',
+    category: 'Vectores',
+    kind: 'vector',
+    prompt:
+      'Implementá `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);` sobre un vector ordenado ascendentemente con constante global `dimF`. Debe verificar `dimL < dimF`, buscar la posición `pos` con `while`, desplazar con `for i := dimL downto pos`, insertar `valor`, actualizar `dimL` y devolver `ok := true` (o `ok := false` si está lleno).',
+    starterCode: `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  { Inicializá ok := false, validá dimL < dimF, buscá pos, corré con downto e insertá }
+end;`,
+    solutionCode: getCanonicalCode('vector-insertar-ordenado'),
+    hints: [
+      'Comenzá con `ok := false;` y validá que haya espacio disponible con `if (dimL < dimF) then`.',
+      'Buscá el índice de inserción con `pos := 1; while (pos <= dimL) and (v[pos] < valor) do pos := pos + 1;` respetando el orden de la condición.',
+      'Desplazá hacia la derecha con `for i := dimL downto pos do v[i + 1] := v[i];` (nunca `to`), luego asigná `v[pos] := valor; dimL := dimL + 1; ok := true;`.'
+    ],
+    mainTest: {
+      id: 'main',
+      name: 'Inserción en el medio: [10, 20, 40, 50, _, _] <- 30',
+      initialState: buildVectorTestState([10, 20, 40, 50, null, null], 4, [30]),
+      expectedSummary: 'v = [10, 20, 30, 40, 50, _], dimL = 5, ok = true',
+      verify: (simResult, ast) =>
+        verifyVectorInsertOrdered(simResult, ast, [10, 20, 30, 40, 50, null], 5, true)
+    },
+    edgeTests: [
+      {
+        id: 'edge-start',
+        name: 'Insertar al principio (valor = 5)',
+        initialState: buildVectorTestState([10, 20, 40, 50, null, null], 4, [5]),
+        expectedSummary: 'v = [5, 10, 20, 40, 50, _], dimL = 5, ok = true',
+        verify: (simResult, ast) =>
+          verifyVectorInsertOrdered(simResult, ast, [5, 10, 20, 40, 50, null], 5, true)
+      },
+      {
+        id: 'edge-end',
+        name: 'Insertar al final (valor = 60)',
+        initialState: buildVectorTestState([10, 20, 40, 50, null, null], 4, [60]),
+        expectedSummary: 'v = [10, 20, 40, 50, 60, _], dimL = 5, ok = true',
+        verify: (simResult, ast) =>
+          verifyVectorInsertOrdered(simResult, ast, [10, 20, 40, 50, 60, null], 5, true)
+      },
+      {
+        id: 'edge-empty',
+        name: 'Vector vacío (dimL = 0, dimF = 4)',
+        initialState: buildVectorTestState([null, null, null, null], 0, [15]),
+        expectedSummary: 'v = [15, _, _, _], dimL = 1, ok = true',
+        verify: (simResult, ast) =>
+          verifyVectorInsertOrdered(simResult, ast, [15, null, null, null], 1, true)
+      },
+      {
+        id: 'edge-full',
+        name: 'Vector lleno (dimL = dimF = 4)',
+        initialState: buildVectorTestState([10, 20, 30, 40], 4, [25]),
+        expectedSummary: 'v = [10, 20, 30, 40], dimL = 4, ok = false',
+        verify: (simResult, ast) =>
+          verifyVectorInsertOrdered(simResult, ast, [10, 20, 30, 40], 4, false)
+      },
+      {
+        id: 'edge-duplicate',
+        name: 'Valor duplicado (valor = 20)',
+        initialState: buildVectorTestState([10, 20, 40, 50, null, null], 4, [20]),
+        expectedSummary: 'v = [10, 20, 20, 40, 50, _], dimL = 5, ok = true',
+        verify: (simResult, ast) =>
+          verifyVectorInsertOrdered(simResult, ast, [10, 20, 20, 40, 50, null], 5, true)
+      }
+    ]
+  },
+  {
+    id: 'vector-eliminar-posicion',
+    title: 'Eliminar por Posición en Vector',
+    category: 'Vectores',
+    kind: 'vector',
+    prompt:
+      'Implementá `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);` para borrar el elemento en la posición `pos` (1-based) validando que `1 <= pos <= dimL`. Desplazá a la izquierda desde `pos` hasta `dimL - 1`, decrementá `dimL` y devolvé `ok := true` (o `ok := false` si `pos` es inválida o el vector está vacío).',
+    starterCode: `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  { Inicializá ok := false, validá 1 <= pos <= dimL, corré hasta dimL - 1 y decrementá dimL }
+end;`,
+    solutionCode: getCanonicalCode('vector-eliminar-posicion'),
+    hints: [
+      'Inicializá `ok := false;` y validá el rango lógico antes de mover elementos: `if (pos >= 1) and (pos <= dimL) then`.',
+      'En el corrimiento hacia la izquierda, usá `for i := pos to dimL - 1 do v[i] := v[i + 1];` (si llegaras hasta `dimL`, en un vector lleno accederías a `v[dimF + 1]` y dispararías RANGE_CHECK_ERROR).',
+      'Luego del bucle `for`, decrementá `dimL := dimL - 1;` y marcá `ok := true;`.'
+    ],
+    mainTest: {
+      id: 'main',
+      name: 'Eliminar posición intermedia: pos = 3 en [10, 20, 30, 40, 50, _]',
+      initialState: buildVectorTestState([10, 20, 30, 40, 50, null], 5, [3]),
+      expectedSummary: 'v[1..4] = [10, 20, 40, 50], dimL = 4, ok = true',
+      verify: (simResult, ast) =>
+        verifyVectorDeletePosition(simResult, ast, [10, 20, 40, 50], 4, true)
+    },
+    edgeTests: [
+      {
+        id: 'edge-start',
+        name: 'Eliminar primera posición (pos = 1)',
+        initialState: buildVectorTestState([10, 20, 30, 40, null, null], 4, [1]),
+        expectedSummary: 'v[1..3] = [20, 30, 40], dimL = 3, ok = true',
+        verify: (simResult, ast) =>
+          verifyVectorDeletePosition(simResult, ast, [20, 30, 40], 3, true)
+      },
+      {
+        id: 'edge-last-full',
+        name: 'Eliminar última posición con vector lleno (pos = dimL = 4, dimF = 4)',
+        initialState: buildVectorTestState([10, 20, 30, 40], 4, [4]),
+        expectedSummary: 'v[1..3] = [10, 20, 30], dimL = 3, ok = true',
+        verify: (simResult, ast) =>
+          verifyVectorDeletePosition(simResult, ast, [10, 20, 30], 3, true)
+      },
+      {
+        id: 'edge-pos-zero',
+        name: 'Posición inválida (pos = 0)',
+        initialState: buildVectorTestState([10, 20, 30, 40, null, null], 4, [0]),
+        expectedSummary: 'v[1..4] = [10, 20, 30, 40], dimL = 4, ok = false',
+        verify: (simResult, ast) =>
+          verifyVectorDeletePosition(simResult, ast, [10, 20, 30, 40], 4, false)
+      },
+      {
+        id: 'edge-pos-out',
+        name: 'Posición fuera de rango lógico (pos = dimL + 1 = 5)',
+        initialState: buildVectorTestState([10, 20, 30, 40, null, null], 4, [5]),
+        expectedSummary: 'v[1..4] = [10, 20, 30, 40], dimL = 4, ok = false',
+        verify: (simResult, ast) =>
+          verifyVectorDeletePosition(simResult, ast, [10, 20, 30, 40], 4, false)
+      },
+      {
+        id: 'edge-empty',
+        name: 'Vector vacío (dimL = 0, pos = 1)',
+        initialState: buildVectorTestState([null, null, null, null], 0, [1]),
+        expectedSummary: 'v[1..0] = [], dimL = 0, ok = false',
+        verify: (simResult, ast) => verifyVectorDeletePosition(simResult, ast, [], 0, false)
       }
     ]
   }

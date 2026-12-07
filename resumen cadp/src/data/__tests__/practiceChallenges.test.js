@@ -8,9 +8,9 @@ import {
   evaluateChallenge
 } from '../practiceChallenges.js';
 
-test('AC1: exporta PRACTICE_CHALLENGES con los 5 IDs exactos de ALGORITHMS, getChallengeById y evaluateChallenge', () => {
+test('AC1: exporta PRACTICE_CHALLENGES con los 10 IDs exactos de ALGORITHMS, getChallengeById y evaluateChallenge', () => {
   assert.ok(Array.isArray(PRACTICE_CHALLENGES));
-  assert.equal(PRACTICE_CHALLENGES.length, 5);
+  assert.equal(PRACTICE_CHALLENGES.length, 10);
   assert.equal(typeof getChallengeById, 'function');
   assert.equal(typeof evaluateChallenge, 'function');
 
@@ -27,7 +27,7 @@ test('AC1: exporta PRACTICE_CHALLENGES con los 5 IDs exactos de ALGORITHMS, getC
   assert.equal(getChallengeById('inexistente'), null);
 });
 
-test('AC2: cada desafío tiene consigna, starterCode compilable, solutionCode, >=3 hints, mainTest y >=3 edgeTests', () => {
+test('AC2: cada desafío tiene consigna, starterCode compilable, solutionCode, >=3 hints, mainTest y >=4 edgeTests', () => {
   for (const ch of PRACTICE_CHALLENGES) {
     assert.equal(typeof ch.title, 'string');
     assert.ok(ch.title.length > 0);
@@ -55,11 +55,11 @@ test('AC2: cada desafío tiene consigna, starterCode compilable, solutionCode, >
     assert.equal(typeof ch.mainTest.name, 'string');
 
     assert.ok(Array.isArray(ch.edgeTests));
-    assert.ok(ch.edgeTests.length >= 3, `${ch.id} debe tener al menos 3 casos borde`);
+    assert.ok(ch.edgeTests.length >= 4, `${ch.id} debe tener al menos 4 casos borde`);
   }
 });
 
-test('AC4: las 5 soluciones canónicas pasan todos sus tests y devuelven resumen celebratorio', () => {
+test('AC4: las 10 soluciones canónicas pasan todos sus tests y devuelven resumen celebratorio', () => {
   for (const ch of PRACTICE_CHALLENGES) {
     const result = evaluateChallenge(ch.id, ch.solutionCode);
 
@@ -557,4 +557,230 @@ end;`;
   assert.equal(noVarVecRes.passed, false);
   assert.equal(noVarVecRes.error.type, 'assertion');
   assert.deepEqual(noVarVecRes.trace.at(-1).vector.values, [10, 20, 40, 50, null, null]);
+});
+
+test('AC3 (TASK-004): detecta trampas clásicas en agregar-adelante y agregar-atras', () => {
+  // 1. Ciclo en agregarAdelante (l := nue; nue^.sig := l)
+  const cycleAdelanteCode = `procedure agregarAdelante(var l: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  l := nue;
+  nue^.sig := l;
+end;`;
+  const cycleAdelanteRes = evaluateChallenge('agregar-adelante', cycleAdelanteCode);
+  assert.equal(cycleAdelanteRes.passed, false);
+  assert.equal(cycleAdelanteRes.error.type, 'memory_cycle');
+
+  // 2. agregarAdelante sin var l
+  const noVarAdelanteCode = `procedure agregarAdelante(l: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := l;
+  l := nue;
+end;`;
+  const noVarAdelanteRes = evaluateChallenge('agregar-adelante', noVarAdelanteCode);
+  assert.equal(noVarAdelanteRes.passed, false);
+
+  // 3. agregarAtras sin if (l = nil) -> RTE 216 en lista vacía
+  const missingEmptyAtrasCode = `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  ult^.sig := nue;
+  ult := nue;
+end;`;
+  const missingEmptyAtrasRes = evaluateChallenge('agregar-atras', missingEmptyAtrasCode);
+  assert.equal(missingEmptyAtrasRes.passed, false);
+  assert.equal(missingEmptyAtrasRes.error.type, 'runtime');
+  assert.equal(missingEmptyAtrasRes.error.code, 'RTE 216');
+
+  // 4. agregarAtras olvidando nue^.sig := nil
+  const missingSigNilAtrasCode = `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  if (l = nil) then
+    l := nue
+  else
+    ult^.sig := nue;
+  ult := nue;
+end;`;
+  const missingSigNilAtrasRes = evaluateChallenge('agregar-atras', missingSigNilAtrasCode);
+  assert.equal(missingSigNilAtrasRes.passed, false);
+  assert.equal(missingSigNilAtrasRes.error.type, 'assertion');
+  assert.match(missingSigNilAtrasRes.error.message, /nue\^\.sig\s*:=\s*nil/i);
+
+  // 5. agregarAtras olvidando ult := nue
+  const missingUltUpdateCode = `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  if (l = nil) then
+    l := nue
+  else
+    ult^.sig := nue;
+end;`;
+  const missingUltUpdateRes = evaluateChallenge('agregar-atras', missingUltUpdateCode);
+  assert.equal(missingUltUpdateRes.passed, false);
+  assert.equal(missingUltUpdateRes.error.type, 'assertion');
+  assert.match(missingUltUpdateRes.error.message, /ult/i);
+
+  // 6. agregarAtras sin var ult
+  const noVarUltCode = `procedure agregarAtras(var l: lista; ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  if (l = nil) then
+    l := nue
+  else
+    ult^.sig := nue;
+  ult := nue;
+end;`;
+  const noVarUltRes = evaluateChallenge('agregar-atras', noVarUltCode);
+  assert.equal(noVarUltRes.passed, false);
+  assert.equal(noVarUltRes.error.type, 'assertion');
+  assert.match(noVarUltRes.error.message, /var/i);
+});
+
+test('AC3 (TASK-004): detecta trampas clásicas en eliminar-uno-lista, vector-insertar-ordenado y vector-eliminar-posicion', () => {
+  // 1. eliminarUno: condición invertida -> RTE 216
+  const invertedWhileDeleteCode = `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  act := l;
+  ant := nil;
+  while (act^.elem <> valor) and (act <> nil) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    if (act = l) then
+      l := act^.sig
+    else
+      ant^.sig := act^.sig;
+    dispose(act);
+  end;
+end;`;
+  const invertedWhileDeleteRes = evaluateChallenge('eliminar-uno-lista', invertedWhileDeleteCode);
+  assert.equal(invertedWhileDeleteRes.passed, false);
+  assert.equal(invertedWhileDeleteRes.error.type, 'runtime');
+  assert.equal(invertedWhileDeleteRes.error.code, 'RTE 216');
+
+  // 2. eliminarUno: olvidar dispose(act) -> memory_leak
+  const leakDeleteCode = `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  act := l;
+  ant := nil;
+  while (act <> nil) and (act^.elem <> valor) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    if (act = l) then
+      l := act^.sig
+    else
+      ant^.sig := act^.sig;
+  end;
+end;`;
+  const leakDeleteRes = evaluateChallenge('eliminar-uno-lista', leakDeleteCode);
+  assert.equal(leakDeleteRes.passed, false);
+  assert.equal(leakDeleteRes.error.type, 'memory_leak');
+
+  // 3. insertarOrdenadoVector: omitir dimL < dimF -> RANGE_CHECK_ERROR en vector lleno
+  const missingDimFCheckCode = `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  pos := 1;
+  while (pos <= dimL) and (v[pos] < valor) do
+    pos := pos + 1;
+  for i := dimL downto pos do
+    v[i + 1] := v[i];
+  v[pos] := valor;
+  dimL := dimL + 1;
+  ok := true;
+end;`;
+  const missingDimFRes = evaluateChallenge('vector-insertar-ordenado', missingDimFCheckCode);
+  assert.equal(missingDimFRes.passed, false);
+  assert.equal(missingDimFRes.error.type, 'runtime');
+  assert.equal(missingDimFRes.error.code, 'RANGE_CHECK_ERROR');
+
+  // 4. insertarOrdenadoVector: usar for to en lugar de downto
+  const forToInsertOrdCode = `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  if (dimL < dimF) then
+  begin
+    pos := 1;
+    while (pos <= dimL) and (v[pos] < valor) do
+      pos := pos + 1;
+    for i := pos to dimL do
+      v[i + 1] := v[i];
+    v[pos] := valor;
+    dimL := dimL + 1;
+    ok := true;
+  end;
+end;`;
+  const forToInsertOrdRes = evaluateChallenge('vector-insertar-ordenado', forToInsertOrdCode);
+  assert.equal(forToInsertOrdRes.passed, false);
+  assert.equal(forToInsertOrdRes.error.type, 'assertion');
+
+  // 5. eliminarEnVector: for i := pos to dimL -> RANGE_CHECK_ERROR en vector lleno
+  const offByOneDeleteVecCode = `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  ok := false;
+  if (pos >= 1) and (pos <= dimL) then
+  begin
+    for i := pos to dimL do
+      v[i] := v[i + 1];
+    dimL := dimL - 1;
+    ok := true;
+  end;
+end;`;
+  const offByOneDeleteRes = evaluateChallenge('vector-eliminar-posicion', offByOneDeleteVecCode);
+  assert.equal(offByOneDeleteRes.passed, false);
+  assert.equal(offByOneDeleteRes.error.type, 'runtime');
+  assert.equal(offByOneDeleteRes.error.code, 'RANGE_CHECK_ERROR');
+
+  // 6. eliminarEnVector: falta validación de pos
+  const noPosCheckDeleteVecCode = `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  for i := pos to dimL - 1 do
+    v[i] := v[i + 1];
+  dimL := dimL - 1;
+  ok := true;
+end;`;
+  const noPosCheckDeleteRes = evaluateChallenge('vector-eliminar-posicion', noPosCheckDeleteVecCode);
+  assert.equal(noPosCheckDeleteRes.passed, false);
 });
