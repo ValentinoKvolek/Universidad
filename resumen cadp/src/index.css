@@ -100,7 +100,10 @@
   .lab-panel,
   .lab-elevated,
   .lab-transition,
-  .transition-card {
+  .transition-card,
+  .transition-all,
+  .transition-colors,
+  [class*='transition-'] {
     transition-duration: 0.01ms;
   }
 }

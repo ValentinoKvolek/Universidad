@@ -694,7 +694,7 @@ export default function MemorySimulator({
           <div className="lg:col-span-8 lab-panel p-4 sm:p-5 space-y-5 min-w-0">
             <div className="flex flex-wrap items-start justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
               <div className="min-w-0">
-                <h3 className="font-display font-semibold text-zinc-100 text-base flex items-center gap-2">
+                <h3 className="font-display font-semibold text-zinc-100 text-base tracking-tight flex items-center gap-2">
                   <Cpu className="w-4 h-4 text-blue-400 shrink-0" aria-hidden="true" />
                   <span className="truncate">{scenario.title}</span>
                 </h3>
@@ -902,13 +902,13 @@ export default function MemorySimulator({
         <div className="lab-panel p-4 sm:p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
             <div className="min-w-0">
-              <h3 className="font-display font-semibold text-zinc-100 text-base sm:text-lg flex items-center gap-2">
+              <h3 className="font-display font-semibold text-zinc-100 text-base sm:text-lg tracking-tight flex items-center gap-2">
                 <Database className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>Laboratorio Interactivo de Punteros en Tiempo Real</span>
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
                 Ejecutá instrucciones sobre <span className="font-mono text-blue-300">p1</span> y{' '}
-                <span className="font-mono text-sky-300">p2</span> para observar Stack, Heap, fugas y{' '}
+                <span className="font-mono text-emerald-300">p2</span> para observar Stack, Heap, fugas y{' '}
                 <span className="font-mono text-red-300">RTE 204</span>.
               </p>
             </div>
@@ -956,7 +956,7 @@ export default function MemorySimulator({
               />
               <SandboxPointerToolbar
                 pointerName="p2"
-                accentTextClass="text-sky-300"
+                accentTextClass="text-emerald-300"
                 dispatch={dispatch}
               />
             </div>

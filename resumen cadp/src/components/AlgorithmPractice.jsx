@@ -937,7 +937,7 @@ export function PracticeView({
                 <span className="px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/30 text-blue-300 font-mono text-[11px] font-semibold">
                   {challenge.category}
                 </span>
-                <h3 className="font-display text-sm sm:text-base font-semibold text-zinc-100">
+                <h3 className="font-display text-sm sm:text-base font-semibold text-zinc-100 tracking-tight">
                   {challenge.title}
                 </h3>
               </div>
@@ -1040,7 +1040,7 @@ export function PracticeView({
         <div className="lg:col-span-7 min-w-0 lab-panel p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-white/[0.08]">
             <div className="min-w-0 flex flex-wrap items-center gap-2">
-              <h3 className="font-display text-base font-semibold text-zinc-100">
+              <h3 className="font-display text-base font-semibold text-zinc-100 tracking-tight">
                 Simulación Paso a Paso
               </h3>
               {selectedTestMeta && (

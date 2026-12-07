@@ -139,8 +139,7 @@ const POINTER_TONES = {
   emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/45',
   blue: 'bg-blue-500/15 text-blue-300 border-blue-500/45',
   amber: 'bg-amber-500/15 text-amber-300 border-amber-500/45',
-  red: 'bg-red-500/15 text-red-300 border-red-500/45',
-  sky: 'bg-sky-500/15 text-sky-300 border-sky-500/45'
+  red: 'bg-red-500/15 text-red-300 border-red-500/45'
 };
 
 function getPascalFileName(algo) {
@@ -397,7 +396,7 @@ export default function AlgorithmLab({
               <div className="flex flex-wrap items-start justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display font-semibold text-base text-zinc-100">
+                    <h3 className="font-display font-semibold text-base text-zinc-100 tracking-tight">
                       {algo.title}
                     </h3>
                     <span className="px-2 py-0.5 rounded bg-lab-inset border border-white/[0.08] font-mono text-[11px] text-zinc-400">
@@ -602,7 +601,7 @@ export default function AlgorithmLab({
                               {isMed && <PointerTag label="medio" tone="amber" />}
                               {isUlt && <PointerTag label="ult" tone="red" />}
                               {isPos && <PointerTag label="pos" tone="blue" />}
-                              {isI && <PointerTag label="i" tone="sky" />}
+                              {isI && <PointerTag label="i" tone="blue" />}
                             </div>
 
                             <div
