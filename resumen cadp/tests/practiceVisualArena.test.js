@@ -626,4 +626,38 @@ test('AC1 - VectorArena y VariablesStrip renderizan i y pos diferenciados junto 
     assert.match(html, /border-blue-500\/70/);
     assert.match(html, /border-amber-500\/70/);
   }
+
+  // RANGE_CHECK_ERROR real en vector-eliminar-posicion con pos, i, dimL, dimF y ok visibles
+  const delEval = evaluateChallenge(
+    'vector-eliminar-posicion',
+    `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  ok := false;
+  if (pos >= 1) and (pos <= dimL) then
+  begin
+    for i := pos to dimL do
+      v[i] := v[i + 1];
+    dimL := dimL - 1;
+    ok := true;
+  end;
+end;`
+  );
+  assert.equal(delEval.passed, false);
+  const rangeStep = delEval.trace.find((s) => s.error?.code === 'RANGE_CHECK_ERROR');
+  assert.ok(rangeStep, 'Debe existir un paso con RANGE_CHECK_ERROR en vector-eliminar-posicion');
+
+  const rangeHtml = renderArena(PracticeVisualArena, {
+    step: rangeStep,
+    kind: 'vector',
+    hasError: true
+  });
+  assert.match(rangeHtml, /RANGE_CHECK_ERROR/);
+  assert.match(rangeHtml, />pos</);
+  assert.match(rangeHtml, />i</);
+  assert.match(rangeHtml, /dimL/);
+  assert.match(rangeHtml, /dimF/);
+  assert.match(rangeHtml, /ok:/);
+  assert.match(rangeHtml, /border-red-500/);
 });

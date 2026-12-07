@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ALGORITHMS } from '../algorithmsData.js';
 import { parsePascal } from '../../engine/pascalParser.js';
+import { simulatePascal } from '../../engine/pascalSimulator.js';
 import {
   PRACTICE_CHALLENGES,
   getChallengeById,
@@ -686,7 +687,32 @@ end;`;
   assert.equal(invertedWhileDeleteRes.error.type, 'runtime');
   assert.equal(invertedWhileDeleteRes.error.code, 'RTE 216');
 
-  // 2. eliminarUno: olvidar dispose(act) -> memory_leak
+  // 2. eliminarUno: olvidar if (act = l) -> falla al eliminar el primero (edge-head y edge-single)
+  const missingHeadDeleteCode = `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  act := l;
+  ant := nil;
+  while (act <> nil) and (act^.elem <> valor) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    ant^.sig := act^.sig;
+    dispose(act);
+  end;
+end;`;
+  const missingHeadDeleteRes = evaluateChallenge('eliminar-uno-lista', missingHeadDeleteCode);
+  assert.equal(missingHeadDeleteRes.passed, false);
+  assert.equal(missingHeadDeleteRes.error.type, 'runtime');
+  assert.equal(missingHeadDeleteRes.error.code, 'RTE 216');
+  assert.equal(missingHeadDeleteRes.testResults.find((t) => t.id === 'edge-head')?.passed, false);
+  assert.equal(missingHeadDeleteRes.testResults.find((t) => t.id === 'edge-single')?.passed, false);
+
+  // 3. eliminarUno: olvidar dispose(act) -> memory_leak
   const leakDeleteCode = `procedure eliminarUno(var l: lista; valor: integer);
 var
   act, ant: lista;
@@ -710,7 +736,7 @@ end;`;
   assert.equal(leakDeleteRes.passed, false);
   assert.equal(leakDeleteRes.error.type, 'memory_leak');
 
-  // 3. insertarOrdenadoVector: omitir dimL < dimF -> RANGE_CHECK_ERROR en vector lleno
+  // 4. insertarOrdenadoVector: omitir dimL < dimF -> RANGE_CHECK_ERROR en vector lleno
   const missingDimFCheckCode = `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
 var
   pos, i: integer;
@@ -730,7 +756,33 @@ end;`;
   assert.equal(missingDimFRes.error.type, 'runtime');
   assert.equal(missingDimFRes.error.code, 'RANGE_CHECK_ERROR');
 
-  // 4. insertarOrdenadoVector: usar for to en lugar de downto
+  // 5. insertarOrdenadoVector: invertir condición del while (v[pos] < valor) and (pos <= dimL) cuando valor es mayor a todos
+  const invertedWhileVectorCode = `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  pos := 1;
+  while (v[pos] < valor) and (pos <= dimL) do
+    pos := pos + 1;
+  for i := dimL downto pos do
+    v[i + 1] := v[i];
+  v[pos] := valor;
+  dimL := dimL + 1;
+  ok := true;
+end;`;
+  const invertedWhileVectorSim = simulatePascal(invertedWhileVectorCode, {
+    vector: { values: [10, 20, 30, 40], dimF: 4, dimL: 4 },
+    dimL: 4,
+    args: { valor: 60 },
+    ok: false
+  });
+  assert.equal(invertedWhileVectorSim.ok, false);
+  assert.equal(invertedWhileVectorSim.error?.type, 'runtime');
+  assert.equal(invertedWhileVectorSim.error?.code, 'RANGE_CHECK_ERROR');
+  assert.equal(invertedWhileVectorSim.error?.line, 7);
+
+  // 6. insertarOrdenadoVector: usar for to en lugar de downto
   const forToInsertOrdCode = `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
 var
   pos, i: integer;
@@ -752,7 +804,7 @@ end;`;
   assert.equal(forToInsertOrdRes.passed, false);
   assert.equal(forToInsertOrdRes.error.type, 'assertion');
 
-  // 5. eliminarEnVector: for i := pos to dimL -> RANGE_CHECK_ERROR en vector lleno
+  // 7. eliminarEnVector: for i := pos to dimL -> RANGE_CHECK_ERROR en vector lleno
   const offByOneDeleteVecCode = `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
 var
   i: integer;
@@ -771,7 +823,7 @@ end;`;
   assert.equal(offByOneDeleteRes.error.type, 'runtime');
   assert.equal(offByOneDeleteRes.error.code, 'RANGE_CHECK_ERROR');
 
-  // 6. eliminarEnVector: falta validación de pos
+  // 8. eliminarEnVector: falta validación de pos (falla en pos = 0 y pos > dimL)
   const noPosCheckDeleteVecCode = `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
 var
   i: integer;
@@ -783,4 +835,9 @@ begin
 end;`;
   const noPosCheckDeleteRes = evaluateChallenge('vector-eliminar-posicion', noPosCheckDeleteVecCode);
   assert.equal(noPosCheckDeleteRes.passed, false);
+  const posZeroCase = noPosCheckDeleteRes.testResults.find((t) => t.id === 'edge-pos-zero');
+  const posOutCase = noPosCheckDeleteRes.testResults.find((t) => t.id === 'edge-pos-out');
+  assert.equal(posZeroCase?.passed, false);
+  assert.equal(posZeroCase?.error?.code, 'RANGE_CHECK_ERROR');
+  assert.equal(posOutCase?.passed, false);
 });

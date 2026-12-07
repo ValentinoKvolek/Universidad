@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ALGORITHMS } from '../src/data/algorithmsData.js';
+import { simulatePascal } from '../src/engine/pascalSimulator.js';
 import {
   PRACTICE_CHALLENGES,
   getChallengeById,
@@ -20,6 +22,11 @@ const EXPECTED_CHALLENGE_IDS = [
 ];
 
 test('Soluciones canónicas: los 10 desafíos pasan todos sus casos de prueba con trace.length > 1 y sin errores', () => {
+  assert.equal(EXPECTED_CHALLENGE_IDS.length, 10);
+  assert.deepEqual(
+    EXPECTED_CHALLENGE_IDS,
+    ALGORITHMS.map((algo) => algo.id)
+  );
   assert.deepEqual(
     PRACTICE_CHALLENGES.map((challenge) => challenge.id),
     EXPECTED_CHALLENGE_IDS
@@ -322,6 +329,25 @@ end;`
   assert.equal(cycleAdelante.passed, false);
   assert.equal(cycleAdelante.error?.type, 'memory_cycle');
 
+  // agregarAtras sin if (l = nil) -> RTE 216 en lista vacía
+  const missingIfEmptyAtras = evaluateChallenge(
+    'agregar-atras',
+    `procedure agregarAtras(var l, ult: lista; d: integer);
+var
+  nue: lista;
+begin
+  new(nue);
+  nue^.elem := d;
+  nue^.sig := nil;
+  ult^.sig := nue;
+  ult := nue;
+end;`
+  );
+  assert.equal(missingIfEmptyAtras.passed, false);
+  assert.equal(missingIfEmptyAtras.error?.type, 'runtime');
+  assert.equal(missingIfEmptyAtras.error?.code, 'RTE 216');
+  assert.equal(missingIfEmptyAtras.testResults.find((tr) => tr.id === 'edge-empty')?.error?.code, 'RTE 216');
+
   // agregarAtras sin nue^.sig := nil y sin ult := nue
   const missingSigNil = evaluateChallenge(
     'agregar-atras',
@@ -355,6 +381,58 @@ end;`
   assert.equal(missingUlt.error?.type, 'assertion');
   assert.match(missingUlt.error.message, /ult/i);
 
+  // eliminarUno con condición invertida -> RTE 216
+  const invertedWhileElim = evaluateChallenge(
+    'eliminar-uno-lista',
+    `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  act := l;
+  ant := nil;
+  while (act^.elem <> valor) and (act <> nil) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    if (act = l) then l := act^.sig else ant^.sig := act^.sig;
+    dispose(act);
+  end;
+end;`
+  );
+  assert.equal(invertedWhileElim.passed, false);
+  assert.equal(invertedWhileElim.error?.type, 'runtime');
+  assert.equal(invertedWhileElim.error?.code, 'RTE 216');
+  assert.equal(invertedWhileElim.testResults.find((tr) => tr.id === 'edge-missing')?.error?.code, 'RTE 216');
+
+  // eliminarUno olvidando if (act = l) -> falla al eliminar el primero con RTE 216
+  const missingHeadCheckElim = evaluateChallenge(
+    'eliminar-uno-lista',
+    `procedure eliminarUno(var l: lista; valor: integer);
+var
+  act, ant: lista;
+begin
+  act := l;
+  ant := nil;
+  while (act <> nil) and (act^.elem <> valor) do
+  begin
+    ant := act;
+    act := act^.sig;
+  end;
+  if (act <> nil) then
+  begin
+    ant^.sig := act^.sig;
+    dispose(act);
+  end;
+end;`
+  );
+  assert.equal(missingHeadCheckElim.passed, false);
+  assert.equal(missingHeadCheckElim.error?.type, 'runtime');
+  assert.equal(missingHeadCheckElim.error?.code, 'RTE 216');
+  assert.equal(missingHeadCheckElim.testResults.find((tr) => tr.id === 'edge-head')?.passed, false);
+
   // eliminarUno sin dispose -> memory_leak
   const leakElim = evaluateChallenge(
     'eliminar-uno-lista',
@@ -378,7 +456,7 @@ end;`
   assert.equal(leakElim.passed, false);
   assert.equal(leakElim.error?.type, 'memory_leak');
 
-  // insertarOrdenadoVector sin dimL < dimF -> RANGE_CHECK_ERROR
+  // insertarOrdenadoVector sin dimL < dimF -> RANGE_CHECK_ERROR en vector lleno
   const fullInsertOrd = evaluateChallenge(
     'vector-insertar-ordenado',
     `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
@@ -398,8 +476,60 @@ end;`
   );
   assert.equal(fullInsertOrd.passed, false);
   assert.equal(fullInsertOrd.error?.code, 'RANGE_CHECK_ERROR');
+  assert.equal(fullInsertOrd.testResults.find((tr) => tr.id === 'edge-full')?.error?.code, 'RANGE_CHECK_ERROR');
 
-  // eliminarEnVector con for i := pos to dimL -> RANGE_CHECK_ERROR
+  // insertarOrdenadoVector con for i := pos to dimL en vez de downto -> falla por sobrescritura
+  const forToInsertOrd = evaluateChallenge(
+    'vector-insertar-ordenado',
+    `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  if (dimL < dimF) then
+  begin
+    pos := 1;
+    while (pos <= dimL) and (v[pos] < valor) do
+      pos := pos + 1;
+    for i := pos to dimL do
+      v[i + 1] := v[i];
+    v[pos] := valor;
+    dimL := dimL + 1;
+    ok := true;
+  end;
+end;`
+  );
+  assert.equal(forToInsertOrd.passed, false);
+  assert.equal(forToInsertOrd.error?.type, 'assertion');
+
+  // insertarOrdenadoVector con condición invertida en while (v[pos] < valor) and (pos <= dimL) -> RANGE_CHECK_ERROR
+  const invertedWhileInsertOrdSim = simulatePascal(
+    `procedure insertarOrdenadoVector(var v: vector; var dimL: integer; valor: integer; var ok: boolean);
+var
+  pos, i: integer;
+begin
+  ok := false;
+  pos := 1;
+  while (v[pos] < valor) and (pos <= dimL) do
+    pos := pos + 1;
+  for i := dimL downto pos do
+    v[i + 1] := v[i];
+  v[pos] := valor;
+  dimL := dimL + 1;
+  ok := true;
+end;`,
+    {
+      vector: { values: [10, 20, 30, 40], dimF: 4, dimL: 4 },
+      dimL: 4,
+      args: { valor: 60 },
+      ok: false
+    }
+  );
+  assert.equal(invertedWhileInsertOrdSim.ok, false);
+  assert.equal(invertedWhileInsertOrdSim.error?.code, 'RANGE_CHECK_ERROR');
+  assert.equal(invertedWhileInsertOrdSim.error?.line, 7);
+
+  // eliminarEnVector con for i := pos to dimL -> RANGE_CHECK_ERROR en vector lleno
   const offByOneDel = evaluateChallenge(
     'vector-eliminar-posicion',
     `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
@@ -418,4 +548,22 @@ end;`
   );
   assert.equal(offByOneDel.passed, false);
   assert.equal(offByOneDel.error?.code, 'RANGE_CHECK_ERROR');
+  assert.equal(offByOneDel.testResults.find((tr) => tr.id === 'edge-last-full')?.error?.code, 'RANGE_CHECK_ERROR');
+
+  // eliminarEnVector sin validación de pos -> falla en pos = 0 y pos > dimL
+  const missingPosCheckDel = evaluateChallenge(
+    'vector-eliminar-posicion',
+    `procedure eliminarEnVector(var v: vector; var dimL: integer; pos: integer; var ok: boolean);
+var
+  i: integer;
+begin
+  for i := pos to dimL - 1 do
+    v[i] := v[i + 1];
+  dimL := dimL - 1;
+  ok := true;
+end;`
+  );
+  assert.equal(missingPosCheckDel.passed, false);
+  assert.equal(missingPosCheckDel.testResults.find((tr) => tr.id === 'edge-pos-zero')?.error?.code, 'RANGE_CHECK_ERROR');
+  assert.equal(missingPosCheckDel.testResults.find((tr) => tr.id === 'edge-pos-out')?.passed, false);
 });

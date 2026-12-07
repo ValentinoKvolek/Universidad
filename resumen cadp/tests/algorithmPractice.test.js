@@ -70,10 +70,11 @@ function renderPractice(Component, props = {}) {
   return renderToStaticMarkup(React.createElement(Component, props));
 }
 
-test('AC1 - Renderiza los 5 algoritmos canónicos, editor con numeración de líneas y botón Ejecutar y Simular', async () => {
+test('AC1 - Renderiza los 10 algoritmos canónicos, editor con numeración de líneas y botón Ejecutar y Simular', async () => {
   const { default: AlgorithmPractice } = await loadModule();
   const html = renderPractice(AlgorithmPractice);
 
+  assert.equal(PRACTICE_CHALLENGES.length, 10);
   for (const challenge of PRACTICE_CHALLENGES) {
     assert.ok(
       html.includes(challenge.title),
