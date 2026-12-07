@@ -6,7 +6,7 @@ import { register } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MEMORY_SCENARIOS } from '../src/data/memoryData.js';
+import { GOLD_RULES, MEMORY_SCENARIOS } from '../src/data/memoryData.js';
 
 const esbuildUrl = import.meta.resolve('esbuild');
 const jsxLoaderHook = `
@@ -52,6 +52,7 @@ register(
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const componentPath = path.resolve(__dirname, '../src/components/MemorySimulator.jsx');
+const memorySubcomponentsDir = path.resolve(__dirname, '../src/components/memory');
 const componentUrl = pathToFileURL(componentPath).href;
 
 let cachedMod = null;
@@ -66,31 +67,60 @@ function renderSimulator(Component, props = {}) {
   return renderToStaticMarkup(React.createElement(Component, props));
 }
 
-test('AC1 - Sin props muestra Nivel 1 (1. Fundamentos), selector segmentado de 4 modos con aria-pressed y diseño lab-* sin scroll horizontal', async () => {
-  const source = fs.readFileSync(componentPath, 'utf8');
-  assert.doesNotMatch(source, /\bslate-\d+/);
-  assert.doesNotMatch(source, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
-  assert.doesNotMatch(source, /\bbg-gradient-/);
+function getMemorySourceFiles() {
+  const subFiles = fs
+    .readdirSync(memorySubcomponentsDir)
+    .filter((f) => f.endsWith('.jsx'))
+    .sort()
+    .map((f) => path.join(memorySubcomponentsDir, f));
+  return [componentPath, ...subFiles];
+}
+
+test('Sistema de diseño Laboratorio Técnico Oscuro: código fuente y HTML SSR de los 4 modos', async () => {
+  for (const filePath of getMemorySourceFiles()) {
+    const source = fs.readFileSync(filePath, 'utf8');
+    const rel = path.basename(filePath);
+    assert.doesNotMatch(source, /\bslate-\d+/, `${rel} no debe usar slate-*`);
+    assert.doesNotMatch(
+      source,
+      /\bshadow-(?:md|lg|xl|2xl|inner)\b/,
+      `${rel} no debe usar sombras pesadas`
+    );
+    assert.doesNotMatch(source, /\bbg-gradient-/, `${rel} no debe usar bg-gradient-*`);
+  }
 
   const { default: MemorySimulator } = await loadModule();
-  const defaultHtml = renderSimulator(MemorySimulator);
-  const opsHtml = renderSimulator(MemorySimulator, { initialMode: 'operaciones' });
-  const trapsHtml = renderSimulator(MemorySimulator, { initialMode: 'trampas' });
-  const sandboxHtml = renderSimulator(MemorySimulator, { initialMode: 'sandbox' });
+  const modeHtmls = [
+    renderSimulator(MemorySimulator),
+    renderSimulator(MemorySimulator, { initialMode: 'operaciones' }),
+    renderSimulator(MemorySimulator, { initialMode: 'trampas' }),
+    renderSimulator(MemorySimulator, { initialMode: 'sandbox' })
+  ];
 
-  for (const html of [defaultHtml, opsHtml, trapsHtml, sandboxHtml]) {
+  for (const html of modeHtmls) {
     assert.doesNotMatch(html, /\bslate-\d+/);
     assert.doesNotMatch(html, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+    assert.doesNotMatch(html, /\bbg-gradient-/);
     assert.match(html, /lab-panel/);
     assert.match(html, /lab-elevated/);
     assert.match(html, /lab-inset/);
     assert.match(html, /lab-dot-grid/);
     assert.match(html, /border-white\/\[0\.08\]/);
-    assert.match(html, /font-display[^>]*tracking-tight|tracking-tight[^>]*font-display/);
+    assert.match(
+      html,
+      /font-display[^>]*tracking-tight|tracking-tight[^>]*font-display/
+    );
+    assert.match(
+      html,
+      /font-mono[^>]*tabular-nums|tabular-nums[^>]*font-mono/
+    );
   }
 
-  // Selector segmentado responsive (grid-cols-2 lg:inline-flex) con role="group" y 4 modos
-  assert.match(defaultHtml, /role="group"[^>]*aria-label="Modo del simulador de memoria"/);
+  const defaultHtml = modeHtmls[0];
+  assert.match(
+    defaultHtml,
+    /role="group"[^>]*aria-label="Modo del simulador de memoria"/
+  );
   assert.match(defaultHtml, /grid-cols-2[^"]*lg:inline-flex/);
 
   const modeLabels = [
@@ -103,16 +133,153 @@ test('AC1 - Sin props muestra Nivel 1 (1. Fundamentos), selector segmentado de 4
     assert.ok(defaultHtml.includes(label), `Debe renderizar el modo '${label}'`);
   }
 
-  // Por defecto Nivel 1 (1. Fundamentos) está activo con aria-pressed="true" y muestra FundamentosView
   assert.match(defaultHtml, /aria-pressed="true"[^>]*>.*?1\. Fundamentos/s);
-  assert.match(defaultHtml, /aria-pressed="false"[^>]*>.*?2\. Operaciones Paso a Paso/s);
-  assert.match(defaultHtml, /aria-pressed="false"[^>]*>.*?3\. Trampas de Final/s);
-  assert.match(defaultHtml, /aria-pressed="false"[^>]*>.*?4\. Sandbox Libre/s);
-  assert.match(defaultHtml, /Mini-inspector: p vs p\^/);
-  assert.match(defaultHtml, /Las 3 Reglas de Oro de Cátedra/);
+  assert.match(
+    defaultHtml,
+    /aria-pressed="false"[^>]*>.*?2\. Operaciones Paso a Paso/s
+  );
+  assert.match(
+    defaultHtml,
+    /aria-pressed="false"[^>]*>.*?3\. Trampas de Final/s
+  );
+  assert.match(
+    defaultHtml,
+    /aria-pressed="false"[^>]*>.*?4\. Sandbox Libre/s
+  );
 });
 
-test('AC2 - Niveles 2 (operaciones) y 3 (trampas) filtran escenarios por nivel y renderizan Telemetría, Diagrama SVG, callout whatChanged y PascalCodeViewer', async () => {
+test('Nivel 1 (fundamentos): Stack vs Heap, mini-inspector p vs p^, 3 reglas de oro, CTA y transiciones de memoryReducer', async () => {
+  const {
+    default: MemorySimulator,
+    MEMORY_MODES,
+    createInitialMemoryState,
+    memoryReducer
+  } = await loadModule();
+
+  const defaultHtml = renderSimulator(MemorySimulator);
+  assert.match(defaultHtml, /Stack · Memoria Estática/);
+  assert.match(defaultHtml, /Heap · Memoria Dinámica/);
+  assert.match(defaultHtml, /4 B por puntero/);
+  assert.match(defaultHtml, /Mini-inspector: p vs p\^/);
+  assert.match(defaultHtml, /p \(el puntero en Stack\)/);
+  assert.match(defaultHtml, /p\^ \(el dato en Heap\)/);
+  assert.match(defaultHtml, /0x100/);
+  assert.match(defaultHtml, /dato: 42/);
+  assert.match(defaultHtml, /<svg\b/);
+  assert.match(defaultHtml, /<path\b/);
+  assert.match(defaultHtml, /Las 3 Reglas de Oro de Cátedra/);
+  for (const rule of GOLD_RULES) {
+    assert.ok(
+      defaultHtml.includes(`data-gold-rule="${rule.id}"`),
+      `Debe renderizar la regla de oro '${rule.id}'`
+    );
+    assert.ok(defaultHtml.includes(rule.title));
+  }
+  assert.match(defaultHtml, /Continuar a Operaciones Paso a Paso →/);
+
+  // Transiciones entre los 4 modos y SET_INSPECTOR_FOCUS en memoryReducer
+  let state = createInitialMemoryState();
+  assert.equal(state.mode, MEMORY_MODES.FUNDAMENTALS);
+  assert.equal(state.inspectorFocus, 'ambos');
+
+  state = memoryReducer(state, { type: 'SET_INSPECTOR_FOCUS', focus: 'p' });
+  assert.equal(state.inspectorFocus, 'p');
+  state = memoryReducer(state, { type: 'SET_INSPECTOR_FOCUS', focus: 'p^' });
+  assert.equal(state.inspectorFocus, 'p^');
+  state = memoryReducer(state, { type: 'SET_INSPECTOR_FOCUS', focus: 'invalido' });
+  assert.equal(state.inspectorFocus, 'p^');
+  state = memoryReducer(state, { type: 'SET_INSPECTOR_FOCUS' });
+  assert.equal(state.inspectorFocus, 'ambos');
+
+  state = memoryReducer(state, { type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS });
+  assert.equal(state.mode, MEMORY_MODES.OPERATIONS);
+  assert.equal(
+    MEMORY_SCENARIOS.find((s) => s.id === state.selectedScenarioId)?.level,
+    MEMORY_MODES.OPERATIONS
+  );
+
+  state = memoryReducer(state, { type: 'SET_MODE', mode: MEMORY_MODES.TRAPS });
+  assert.equal(state.mode, MEMORY_MODES.TRAPS);
+  assert.equal(
+    MEMORY_SCENARIOS.find((s) => s.id === state.selectedScenarioId)?.level,
+    MEMORY_MODES.TRAPS
+  );
+
+  state = memoryReducer(state, { type: 'SET_MODE', mode: MEMORY_MODES.SANDBOX });
+  assert.equal(state.mode, MEMORY_MODES.SANDBOX);
+
+  state = memoryReducer(state, { type: 'SET_MODE', mode: MEMORY_MODES.FUNDAMENTALS });
+  assert.equal(state.mode, MEMORY_MODES.FUNDAMENTALS);
+
+  const unchanged = memoryReducer(state, { type: 'SET_MODE', mode: 'desconocido' });
+  assert.equal(unchanged, state);
+});
+
+test('Datos de Niveles 2 y 3: todos los escenarios en MEMORY_SCENARIOS tienen level, fileName, activeLine válido, whatChanged y métricas coherentes', async () => {
+  const { computeMemoryTelemetry } = await loadModule();
+
+  const opsScenarios = MEMORY_SCENARIOS.filter((s) => s.level === 'operaciones');
+  const trapScenarios = MEMORY_SCENARIOS.filter((s) => s.level === 'trampas');
+  assert.ok(opsScenarios.length >= 2, 'Debe haber escenarios en nivel operaciones');
+  assert.ok(trapScenarios.length >= 2, 'Debe haber escenarios en nivel trampas');
+
+  for (const scenario of MEMORY_SCENARIOS) {
+    assert.ok(
+      scenario.level === 'operaciones' || scenario.level === 'trampas',
+      `Escenario '${scenario.id}' debe tener level válido`
+    );
+    assert.match(
+      scenario.fileName,
+      /\.pas$/,
+      `Escenario '${scenario.id}' debe tener fileName .pas`
+    );
+    assert.ok(
+      typeof scenario.code === 'string' && scenario.code.trim().length > 0,
+      `Escenario '${scenario.id}' debe tener código Pascal`
+    );
+    const totalLines = scenario.code.split('\n').length;
+    assert.ok(scenario.steps.length > 0, `Escenario '${scenario.id}' debe tener pasos`);
+
+    for (const step of scenario.steps) {
+      assert.ok(
+        Number.isInteger(step.activeLine) &&
+          step.activeLine >= 1 &&
+          step.activeLine <= totalLines,
+        `Escenario '${scenario.id}' paso ${step.step}: activeLine (${step.activeLine}) fuera de rango 1..${totalLines}`
+      );
+      assert.ok(
+        typeof step.whatChanged === 'string' && step.whatChanged.trim().length > 0,
+        `Escenario '${scenario.id}' paso ${step.step} debe incluir whatChanged`
+      );
+      assert.ok(
+        typeof step.explanation === 'string' && step.explanation.trim().length > 0,
+        `Escenario '${scenario.id}' paso ${step.step} debe incluir explanation`
+      );
+
+      const telemetry = computeMemoryTelemetry(step);
+      assert.equal(
+        step.staticBytes,
+        telemetry.staticBytes,
+        `Escenario '${scenario.id}' paso ${step.step}: staticBytes coherente`
+      );
+      assert.equal(
+        step.dynamicActiveBytes,
+        telemetry.dynamicActiveBytes,
+        `Escenario '${scenario.id}' paso ${step.step}: dynamicActiveBytes coherente`
+      );
+      assert.equal(
+        step.leakedBytes,
+        telemetry.leakedBytes,
+        `Escenario '${scenario.id}' paso ${step.step}: leakedBytes coherente`
+      );
+      assert.ok(step.staticBytes >= 0);
+      assert.ok(step.dynamicActiveBytes >= 0);
+      assert.ok(step.leakedBytes >= 0);
+    }
+  }
+});
+
+test('Renderizado SSR de Niveles 2 (operaciones) y 3 (trampas): SVG (<svg, <path), línea activa IDE, 4 métricas de telemetría y reproducción', async () => {
   const { default: MemorySimulator } = await loadModule();
 
   const opsScenarios = MEMORY_SCENARIOS.filter((s) => s.level === 'operaciones');
@@ -132,23 +299,31 @@ test('AC2 - Niveles 2 (operaciones) y 3 (trampas) filtran escenarios por nivel y
     assert.ok(htmlOps.includes(s.title), `Nivel 2 debe listar escenario '${s.title}'`);
   }
   for (const s of trapScenarios) {
-    assert.ok(!htmlOps.includes(s.title), `Nivel 2 NO debe listar escenario de trampas '${s.title}'`);
+    assert.ok(!htmlOps.includes(s.title), `Nivel 2 NO debe listar escenario '${s.title}'`);
   }
 
-  // Renderiza juntos: MemoryTelemetryBar, MemoryDiagram (<svg>), whatChanged + explanation, PascalCodeViewer con línea activa
-  assert.match(htmlOps, /Estática \(Stack\)/);
-  assert.match(htmlOps, /Dinámica Activa \(Heap\)/);
-  assert.match(htmlOps, /Fugada \(Leak\)/);
-  assert.match(htmlOps, /Total Ocupada/);
+  for (const metric of [
+    'Estática (Stack)',
+    'Dinámica Activa (Heap)',
+    'Fugada (Leak)',
+    'Total Ocupada'
+  ]) {
+    assert.ok(htmlOps.includes(metric), `Nivel 2 debe mostrar métrica '${metric}'`);
+  }
   assert.match(htmlOps, /<svg\b/);
-  assert.ok(htmlOps.includes(opsStep.whatChanged), 'Nivel 2 debe mostrar badge whatChanged');
-  assert.ok(htmlOps.includes(opsStep.explanation), 'Nivel 2 debe mostrar explicación del paso');
+  assert.match(htmlOps, /<path\b[^>]*stroke="#10b981"/);
+  assert.ok(htmlOps.includes(opsStep.whatChanged));
+  assert.ok(htmlOps.includes(opsStep.explanation));
   assert.ok(htmlOps.includes(opsScenario.fileName));
   assert.match(
     htmlOps,
-    new RegExp(`data-line="${opsStep.activeLine}"[^>]*data-active-line="true"|data-active-line="true"[^>]*data-line="${opsStep.activeLine}"`)
+    new RegExp(
+      `data-line="${opsStep.activeLine}"[^>]*data-active-line="true"|data-active-line="true"[^>]*data-line="${opsStep.activeLine}"`
+    )
   );
-  assert.ok(htmlOps.includes('Reproducir'));
+  for (const btnLabel of ['Reproducir', 'Anterior', 'Siguiente', 'Reiniciar']) {
+    assert.ok(htmlOps.includes(btnLabel), `Nivel 2 debe renderizar botón '${btnLabel}'`);
+  }
 
   // Nivel 3: Trampas de Final
   const trapScenario = MEMORY_SCENARIOS.find((s) => s.id === 'trampa-examen-2024');
@@ -164,21 +339,35 @@ test('AC2 - Niveles 2 (operaciones) y 3 (trampas) filtran escenarios por nivel y
     assert.ok(htmlTraps.includes(s.title), `Nivel 3 debe listar escenario '${s.title}'`);
   }
   for (const s of opsScenarios) {
-    assert.ok(!htmlTraps.includes(s.title), `Nivel 3 NO debe listar escenario de operaciones '${s.title}'`);
+    assert.ok(!htmlTraps.includes(s.title), `Nivel 3 NO debe listar escenario '${s.title}'`);
   }
 
-  assert.match(htmlTraps, /Estática \(Stack\)/);
+  for (const metric of [
+    'Estática (Stack)',
+    'Dinámica Activa (Heap)',
+    'Fugada (Leak)',
+    'Total Ocupada'
+  ]) {
+    assert.ok(htmlTraps.includes(metric), `Nivel 3 debe mostrar métrica '${metric}'`);
+  }
   assert.match(htmlTraps, /<svg\b/);
+  assert.match(htmlTraps, /<path\b[^>]*stroke="#10b981"/);
   assert.match(htmlTraps, /0x100/);
   assert.match(htmlTraps, /0x180/);
   assert.match(htmlTraps, /FUGA/);
   assert.match(htmlTraps, /ACTIVO/);
-  assert.ok(htmlTraps.includes(trapStep.whatChanged), 'Nivel 3 debe mostrar badge whatChanged');
-  assert.ok(htmlTraps.includes(trapStep.explanation), 'Nivel 3 debe mostrar explicación del paso');
+  assert.ok(htmlTraps.includes(trapStep.whatChanged));
+  assert.ok(htmlTraps.includes(trapStep.explanation));
+  assert.ok(htmlTraps.includes(trapScenario.fileName));
   assert.match(
     htmlTraps,
-    new RegExp(`data-line="${trapStep.activeLine}"[^>]*data-active-line="true"|data-active-line="true"[^>]*data-line="${trapStep.activeLine}"`)
+    new RegExp(
+      `data-line="${trapStep.activeLine}"[^>]*data-active-line="true"|data-active-line="true"[^>]*data-line="${trapStep.activeLine}"`
+    )
   );
+  for (const btnLabel of ['Reproducir', 'Anterior', 'Siguiente', 'Reiniciar']) {
+    assert.ok(htmlTraps.includes(btnLabel), `Nivel 3 debe renderizar botón '${btnLabel}'`);
+  }
 
   // Paso 3 de trampa-examen-2024: crash RTE 204
   const htmlStep3 = renderSimulator(MemorySimulator, {
@@ -188,7 +377,7 @@ test('AC2 - Niveles 2 (operaciones) y 3 (trampas) filtran escenarios por nivel y
   });
   assert.match(htmlStep3, /RTE 204/);
 
-  // Escenario dangling-pointer paso 2: puntero colgante
+  // Escenario dangling-pointer paso 2: puntero colgante con flecha SVG roja
   const htmlDangling = renderSimulator(MemorySimulator, {
     initialMode: 'trampas',
     initialScenarioId: 'dangling-pointer',
@@ -196,17 +385,16 @@ test('AC2 - Niveles 2 (operaciones) y 3 (trampas) filtran escenarios por nivel y
   });
   assert.match(htmlDangling, /0x200/);
   assert.match(htmlDangling, /COLGANTE/);
+  assert.match(htmlDangling, /<path\b[^>]*stroke="#ef4444"/);
 });
 
-test('AC3 - Nivel 4 (sandbox) expone todas las acciones, Banner de Diagnóstico Instantáneo, MemoryTelemetryBar, MemoryDiagram SVG y consola de eventos', async () => {
+test('Nivel 4 (sandbox) SSR: toolbar completa, Banner de Diagnóstico Instantáneo, métricas 8 B, SVG y consola', async () => {
   const { default: MemorySimulator } = await loadModule();
   const sandboxHtml = renderSimulator(MemorySimulator, { initialMode: 'sandbox' });
 
-  // Selector segmentado con 4. Sandbox Libre activo
   assert.match(sandboxHtml, /aria-pressed="true"[^>]*>.*?4\. Sandbox Libre/s);
-
-  // Toolbar con clase exacta pedida y todas las acciones requeridas para p1 y p2
   assert.match(sandboxHtml, /bg-lab-elevated border border-white\/\[0\.08\] rounded-xl/);
+
   for (const label of [
     'new(p1)',
     'new(p2)',
@@ -223,11 +411,9 @@ test('AC3 - Nivel 4 (sandbox) expone todas las acciones, Banner de Diagnóstico 
     assert.ok(sandboxHtml.includes(label), `Debe renderizar el control '${label}'`);
   }
 
-  // Inputs controlados para p1^ := valor y p2^ := valor
   assert.match(sandboxHtml, /<input\b[^>]*aria-label="Valor para p1\^"/);
   assert.match(sandboxHtml, /<input\b[^>]*aria-label="Valor para p2\^"/);
 
-  // Banner de Diagnóstico Instantáneo inmediatamente debajo de la toolbar
   const toolbarIdx = sandboxHtml.indexOf('Toolbar de Instrucciones Pascal');
   const diagnosticIdx = sandboxHtml.indexOf('Diagnóstico Instantáneo');
   const diagramIdx = sandboxHtml.indexOf('Mapa Stack → Heap');
@@ -239,102 +425,178 @@ test('AC3 - Nivel 4 (sandbox) expone todas las acciones, Banner de Diagnóstico 
   assert.match(sandboxHtml, /Sandbox listo para experimentar/);
   assert.match(sandboxHtml, /blue-/);
 
-  // MemoryTelemetryBar y MemoryDiagram con SVG real
-  assert.match(sandboxHtml, /Estática \(Stack\)/);
-  assert.match(sandboxHtml, /Dinámica Activa \(Heap\)/);
-  assert.match(sandboxHtml, /Fugada \(Leak\)/);
-  assert.match(sandboxHtml, /Total Ocupada/);
+  // Telemetría inicial del Sandbox: 8 B estáticos, 0 B activos, 0 B fugados, 8 B total
+  assert.match(sandboxHtml, /Estática \(Stack\)<\/span><\/div><div[^>]*>8 B<\/div>/);
+  assert.match(sandboxHtml, /Dinámica Activa \(Heap\)<\/span><\/div><div[^>]*>0 B<\/div>/);
+  assert.match(sandboxHtml, /Fugada \(Leak\)<\/span><\/div><div[^>]*>0 B<\/div>/);
+  assert.match(sandboxHtml, /Total Ocupada<\/span><\/div><div[^>]*>8 B<\/div>/);
   assert.match(sandboxHtml, /<svg\b/);
 
-  // Consola Registro de Eventos en bg-lab-inset con numeración tabular-nums
   assert.match(sandboxHtml, /Registro de Eventos/);
   assert.match(sandboxHtml, /bg-lab-inset/);
   assert.match(sandboxHtml, /tabular-nums/);
 });
 
-test('AC3 - Mecánicas interactivas de los 4 niveles y Sandbox funcionan al 100% vía reducer', async () => {
+test('Nivel 4 (sandbox) vía memoryReducer y SSR: métricas en vivo, mutación p1^/p2^, fugas (:= nil y doble new), dispose(nil), doble dispose (RTE 204) y diagnóstico en español', async () => {
   const {
     MEMORY_MODES,
     createInitialMemoryState,
-    memoryReducer
+    memoryReducer,
+    computeMemoryTelemetry,
+    MemoryTelemetryBar,
+    MemoryDiagram
   } = await loadModule();
 
-  let state = createInitialMemoryState();
-  assert.equal(state.mode, MEMORY_MODES.FUNDAMENTALS);
-  assert.equal(state.selectedScenarioId, MEMORY_SCENARIOS[0].id);
-  assert.equal(state.stepIndex, 0);
-
-  // Nivel 2 y Nivel 3
-  state = memoryReducer(state, { type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS });
-  assert.equal(state.mode, MEMORY_MODES.OPERATIONS);
-  state = memoryReducer(state, { type: 'NEXT_STEP' });
-  assert.equal(state.stepIndex, 1);
-  state = memoryReducer(state, { type: 'PREV_STEP' });
-  assert.equal(state.stepIndex, 0);
-  state = memoryReducer(state, { type: 'SELECT_SCENARIO', scenarioId: 'dangling-pointer' });
-  assert.equal(state.mode, MEMORY_MODES.TRAPS);
-  assert.equal(state.selectedScenarioId, 'dangling-pointer');
-  assert.equal(state.stepIndex, 0);
-
-  // Cambiar a Sandbox
-  state = memoryReducer(state, { type: 'SET_MODE', mode: MEMORY_MODES.SANDBOX });
+  let state = createInitialMemoryState({ initialMode: MEMORY_MODES.SANDBOX });
   assert.equal(state.mode, MEMORY_MODES.SANDBOX);
   assert.deepEqual(state.sandboxStack, { p1: 'nil', p2: 'nil' });
   assert.equal(state.sandboxHeap.length, 0);
   assert.equal(state.sandboxDiagnostic.tone, 'neutral');
+  assert.deepEqual(computeMemoryTelemetry(state), {
+    staticBytes: 8,
+    dynamicActiveBytes: 0,
+    leakedBytes: 0,
+    totalBytes: 8
+  });
 
-  // 1. new(p1) -> aloca en Heap y apunta p1
-  state = memoryReducer(state, { type: 'SANDBOX_NEW', varName: 'p1', address: '0x1A0' });
-  assert.equal(state.sandboxStack.p1, '0x1A0');
-  assert.equal(state.sandboxHeap.length, 1);
-  assert.equal(state.sandboxHeap[0].status, 'ACTIVO');
-  assert.equal(state.sandboxDiagnostic.tone, 'success');
+  // Error al mutar p1^ o p2^ cuando valen nil -> RTE 204
+  state = memoryReducer(state, { type: 'SANDBOX_SET_VALUE', varName: 'p1', value: 15 });
+  assert.equal(state.sandboxDiagnostic.tone, 'error');
+  assert.match(state.sandboxDiagnostic.title, /RTE 204/);
+  assert.match(state.sandboxDiagnostic.message, /vale nil/);
 
-  // 2. p1^ := 42 -> escribe en Heap
-  state = memoryReducer(state, { type: 'SANDBOX_SET_VALUE', varName: 'p1', value: 42 });
-  assert.equal(state.sandboxHeap[0].value, 42);
-  assert.equal(state.sandboxDiagnostic.tone, 'success');
+  state = memoryReducer(state, { type: 'SANDBOX_SET_VALUE', varName: 'p2', value: 30 });
+  assert.equal(state.sandboxDiagnostic.tone, 'error');
+  assert.match(state.sandboxDiagnostic.title, /RTE 204/);
+  assert.match(state.sandboxDiagnostic.message, /p2 vale nil/);
 
-  // 3. p2 := p1 -> aliasing, ambos apuntan a 0x1A0
-  state = memoryReducer(state, { type: 'SANDBOX_ASSIGN', targetVar: 'p2', sourceVar: 'p1' });
-  assert.equal(state.sandboxStack.p2, '0x1A0');
-  assert.equal(state.sandboxDiagnostic.tone, 'success');
-
-  // 4. p1 := nil -> NO genera fuga porque p2 todavía apunta a 0x1A0
-  state = memoryReducer(state, { type: 'SANDBOX_NIL', varName: 'p1' });
-  assert.equal(state.sandboxStack.p1, 'nil');
-  assert.equal(state.sandboxHeap[0].status, 'ACTIVO');
-
-  // 5. p2 := nil -> AHORA sí genera fuga porque nadie apunta a 0x1A0
-  state = memoryReducer(state, { type: 'SANDBOX_NIL', varName: 'p2' });
-  assert.equal(state.sandboxStack.p2, 'nil');
-  assert.equal(state.sandboxHeap[0].status, 'LEAK');
-  assert.equal(state.sandboxDiagnostic.tone, 'warning');
-  assert.match(state.sandboxLogs[0], /FUGA DE MEMORIA/);
-
-  // 6. dispose(p1) sobre nil -> RTE 204
+  // dispose(nil) sobre p1 y p2 -> RTE 204
   state = memoryReducer(state, { type: 'SANDBOX_DISPOSE', varName: 'p1' });
   assert.equal(state.sandboxDiagnostic.tone, 'error');
+  assert.match(state.sandboxDiagnostic.title, /RTE 204 · dispose\(p1\) sobre nil/);
   assert.match(state.sandboxLogs[0], /RTE 204/);
 
-  // 7. new(p1) + dispose(p1) -> libera heap pero p1 queda colgante con dirección
+  state = memoryReducer(state, { type: 'SANDBOX_DISPOSE', varName: 'p2' });
+  assert.equal(state.sandboxDiagnostic.tone, 'error');
+  assert.match(state.sandboxDiagnostic.title, /RTE 204 · dispose\(p2\) sobre nil/);
+
+  // new(p1) y new(p2) -> 512 B dinámicos activos + 8 B estáticos = 520 B
+  state = memoryReducer(state, { type: 'SANDBOX_NEW', varName: 'p1', address: '0x1A0' });
+  state = memoryReducer(state, { type: 'SANDBOX_NEW', varName: 'p2', address: '0x1B0' });
+  assert.deepEqual(computeMemoryTelemetry(state), {
+    staticBytes: 8,
+    dynamicActiveBytes: 512,
+    leakedBytes: 0,
+    totalBytes: 520
+  });
+
+  // Mutación válida de p1^ := valor y p2^ := valor + verificación SSR
+  state = memoryReducer(state, { type: 'SANDBOX_SET_VALUE', varName: 'p1', value: 42 });
+  assert.equal(state.sandboxHeap.find((b) => b.address === '0x1A0')?.value, 42);
+  assert.equal(state.sandboxDiagnostic.tone, 'success');
+  assert.match(state.sandboxDiagnostic.title, /p1\^ := 42/);
+
+  state = memoryReducer(state, { type: 'SANDBOX_SET_VALUE', varName: 'p2', value: 99 });
+  assert.equal(state.sandboxHeap.find((b) => b.address === '0x1B0')?.value, 99);
+  assert.equal(state.sandboxDiagnostic.tone, 'success');
+  assert.match(state.sandboxDiagnostic.title, /p2\^ := 99/);
+
+  const telemetryHtml = renderToStaticMarkup(
+    React.createElement(MemoryTelemetryBar, {
+      telemetry: computeMemoryTelemetry(state)
+    })
+  );
+  assert.match(telemetryHtml, /Estática \(Stack\)<\/span><\/div><div[^>]*>8 B<\/div>/);
+  assert.match(telemetryHtml, /Dinámica Activa \(Heap\)<\/span><\/div><div[^>]*>512 B<\/div>/);
+  assert.match(telemetryHtml, /Total Ocupada<\/span><\/div><div[^>]*>520 B<\/div>/);
+
+  const diagramHtml = renderToStaticMarkup(
+    React.createElement(MemoryDiagram, {
+      stack: state.sandboxStack,
+      heap: state.sandboxHeap
+    })
+  );
+  assert.match(diagramHtml, /dato: 42/);
+  assert.match(diagramHtml, /dato: 99/);
+  assert.match(diagramHtml, /<path\b[^>]*stroke="#10b981"/);
+
+  // Doble new(p1) -> fuga de 0x1A0 (256 B fugados + 512 B activos = 776 B total)
+  state = memoryReducer(state, { type: 'SANDBOX_NEW', varName: 'p1', address: '0x1C0' });
+  assert.equal(state.sandboxStack.p1, '0x1C0');
+  assert.equal(state.sandboxHeap.find((b) => b.address === '0x1A0')?.status, 'LEAK');
+  assert.equal(state.sandboxDiagnostic.tone, 'warning');
+  assert.match(state.sandboxDiagnostic.title, /Fuga de memoria por doble new\(p1\)/);
+  assert.match(state.sandboxLogs[1], /FUGA DE MEMORIA/);
+  assert.deepEqual(computeMemoryTelemetry(state), {
+    staticBytes: 8,
+    dynamicActiveBytes: 512,
+    leakedBytes: 256,
+    totalBytes: 776
+  });
+
+  // p1 := p2 (aliasing hacia 0x1B0) pisa 0x1C0 sin dispose() -> nueva fuga
+  state = memoryReducer(state, { type: 'SANDBOX_ASSIGN', targetVar: 'p1', sourceVar: 'p2' });
+  assert.equal(state.sandboxStack.p1, '0x1B0');
+  assert.equal(state.sandboxHeap.find((b) => b.address === '0x1C0')?.status, 'LEAK');
+  assert.equal(state.sandboxDiagnostic.tone, 'warning');
+  assert.match(state.sandboxDiagnostic.title, /Fuga de memoria por sobrescritura/);
+  assert.deepEqual(computeMemoryTelemetry(state), {
+    staticBytes: 8,
+    dynamicActiveBytes: 256,
+    leakedBytes: 512,
+    totalBytes: 776
+  });
+
+  // p1 := nil -> NO genera fuga porque p2 todavía apunta a 0x1B0
+  state = memoryReducer(state, { type: 'SANDBOX_NIL', varName: 'p1' });
+  assert.equal(state.sandboxStack.p1, 'nil');
+  assert.equal(state.sandboxHeap.find((b) => b.address === '0x1B0')?.status, 'ACTIVO');
+  assert.equal(state.sandboxDiagnostic.tone, 'success');
+  assert.match(state.sandboxDiagnostic.title, /Desacople seguro/);
+
+  // p2 := nil -> AHORA sí genera fuga de 0x1B0
+  state = memoryReducer(state, { type: 'SANDBOX_NIL', varName: 'p2' });
+  assert.equal(state.sandboxStack.p2, 'nil');
+  assert.equal(state.sandboxHeap.find((b) => b.address === '0x1B0')?.status, 'LEAK');
+  assert.equal(state.sandboxDiagnostic.tone, 'warning');
+  assert.match(state.sandboxDiagnostic.title, /Fuga de memoria detectada \(p2 := nil\)/);
+  assert.deepEqual(computeMemoryTelemetry(state), {
+    staticBytes: 8,
+    dynamicActiveBytes: 0,
+    leakedBytes: 768,
+    totalBytes: 776
+  });
+
+  // new(p1) + dispose(p1) -> libera heap, p1 queda colgante, mutar o doble dispose -> RTE 204
   state = memoryReducer(state, { type: 'SANDBOX_NEW', varName: 'p1', address: '0x2B0' });
   state = memoryReducer(state, { type: 'SANDBOX_DISPOSE', varName: 'p1' });
   assert.equal(state.sandboxStack.p1, '0x2B0');
   assert.equal(state.sandboxHeap.some((b) => b.address === '0x2B0'), false);
   assert.equal(state.sandboxDiagnostic.tone, 'warning');
-  assert.match(state.sandboxLogs[0], /Puntero Colgante/);
+  assert.match(state.sandboxDiagnostic.title, /p1 quedó colgante/);
 
-  // 8. dispose(p1) otra vez sobre puntero colgante -> RTE 204
+  // Desreferencia sobre puntero colgante -> RTE 204
+  state = memoryReducer(state, { type: 'SANDBOX_SET_VALUE', varName: 'p1', value: 55 });
+  assert.equal(state.sandboxDiagnostic.tone, 'error');
+  assert.match(state.sandboxDiagnostic.title, /RTE 204 · Desreferencia de puntero colgante/);
+
+  // Doble dispose(p1) sobre puntero colgante -> RTE 204
   state = memoryReducer(state, { type: 'SANDBOX_DISPOSE', varName: 'p1' });
   assert.equal(state.sandboxDiagnostic.tone, 'error');
-  assert.match(state.sandboxLogs[0], /RTE 204/);
+  assert.match(state.sandboxDiagnostic.title, /RTE 204 · Doble dispose\(p1\) sobre puntero colgante/);
 
-  // 9. Reset limpia todo
+  // Reset limpia todo
   state = memoryReducer(state, { type: 'SANDBOX_RESET' });
   assert.deepEqual(state.sandboxStack, { p1: 'nil', p2: 'nil' });
   assert.deepEqual(state.sandboxHeap, []);
   assert.equal(state.sandboxDiagnostic.tone, 'neutral');
+  assert.match(state.sandboxDiagnostic.title, /Sandbox reiniciado/);
+  assert.deepEqual(computeMemoryTelemetry(state), {
+    staticBytes: 8,
+    dynamicActiveBytes: 0,
+    leakedBytes: 0,
+    totalBytes: 8
+  });
 });
 
 function findReactElements(node, predicate, acc = []) {
@@ -438,7 +700,7 @@ function createHookRunner(Component, props = {}) {
   };
 }
 
-test('AC1 & AC2 (Interactividad UI) - Selector segmentado cambia entre los 4 niveles, filtra escenarios y no fuga inspectorFocus de Nivel 1 a Niveles 2-3', async () => {
+test('Interactividad UI (Niveles 1-4): mini-inspector, CTA hacia Operaciones, cambio entre 4 niveles y aislamiento de inspectorFocus', async () => {
   const { default: MemorySimulator, FundamentosView, MemoryDiagram } =
     await loadModule();
 
@@ -454,7 +716,7 @@ test('AC1 & AC2 (Interactividad UI) - Selector segmentado cambia entre los 4 niv
   assert.equal(fundamentosEl.props.inspectorFocus, 'ambos');
 
   const viewRunner = createHookRunner(FundamentosView);
-  const viewTree = viewRunner.renderTree(fundamentosEl.props);
+  let viewTree = viewRunner.renderTree(fundamentosEl.props);
   const btnFocusP = findReactElements(viewTree, (el) => el.type === 'button').find(
     (el) => extractText(el).includes('p (el puntero en Stack)')
   );
@@ -468,17 +730,15 @@ test('AC1 & AC2 (Interactividad UI) - Selector segmentado cambia entre los 4 niv
   )[0];
   assert.equal(updatedFundamentos.props.inspectorFocus, 'p');
 
-  // Clic en tab '2. Operaciones Paso a Paso'
-  const clickModeTab = (label) => {
-    const tabBtn = findReactElements(simTree, (el) => el.type === 'button').find(
-      (el) => extractText(el).includes(label)
-    );
-    assert.ok(tabBtn, `Debe existir el botón de modo '${label}'`);
-    tabBtn.props.onClick();
-    simTree = simRunner.renderTree({});
-  };
+  // CTA 'Continuar a Operaciones Paso a Paso →' navega a Nivel 2
+  viewTree = viewRunner.renderTree(updatedFundamentos.props);
+  const ctaBtn = findReactElements(viewTree, (el) => el.type === 'button').find(
+    (el) => extractText(el).includes('Continuar a Operaciones Paso a Paso')
+  );
+  assert.ok(ctaBtn, 'Debe existir el botón CTA hacia Operaciones');
+  ctaBtn.props.onClick();
+  simTree = simRunner.renderTree({});
 
-  clickModeTab('2. Operaciones Paso a Paso');
   const opsHtml = renderToStaticMarkup(simTree);
   assert.match(opsHtml, /aria-pressed="true"[^>]*>.*?2\. Operaciones Paso a Paso/s);
   const opsDiagramEl = findReactElements(
@@ -510,6 +770,15 @@ test('AC1 & AC2 (Interactividad UI) - Selector segmentado cambia entre los 4 niv
   const secondOpsHtml = renderToStaticMarkup(simTree);
   assert.ok(secondOpsHtml.includes(opsScenarios[1].fileName));
 
+  const clickModeTab = (label) => {
+    const tabBtn = findReactElements(simTree, (el) => el.type === 'button').find(
+      (el) => extractText(el).includes(label)
+    );
+    assert.ok(tabBtn, `Debe existir el botón de modo '${label}'`);
+    tabBtn.props.onClick();
+    simTree = simRunner.renderTree({});
+  };
+
   // Clic en tab '3. Trampas de Final'
   clickModeTab('3. Trampas de Final');
   const trapsHtml = renderToStaticMarkup(simTree);
@@ -540,7 +809,7 @@ test('AC1 & AC2 (Interactividad UI) - Selector segmentado cambia entre los 4 niv
   assert.match(sandboxHtml, /Toolbar de Instrucciones Pascal/);
 });
 
-test('AC3 (Interactividad UI) - Controles reales de Sandbox actualizan flechas SVG, tonos de Diagnóstico Instantáneo y MemoryTelemetryBar', async () => {
+test('Interactividad UI (Sandbox): controles reales p1/p2 actualizan flechas SVG, Banner de Diagnóstico Instantáneo y MemoryTelemetryBar', async () => {
   const { default: MemorySimulator } = await loadModule();
 
   const simRunner = createHookRunner(MemorySimulator);
@@ -577,6 +846,35 @@ test('AC3 (Interactividad UI) - Controles reales de Sandbox actualizan flechas S
     return renderToStaticMarkup(simTree);
   };
 
+  const writePointerValue = (which, value, submitByEnter = false) => {
+    const runner = which === 'p1' ? p1Runner : p2Runner;
+    const tb = findToolbars()[which];
+    let tbTree = runner.renderTree(tb.props);
+    const inputEl = findReactElements(
+      tbTree,
+      (el) => el.type === 'input'
+    )[0];
+    assert.ok(inputEl);
+    inputEl.props.onChange({ target: { value } });
+    tbTree = runner.renderTree(tb.props);
+    if (submitByEnter) {
+      const updatedInput = findReactElements(
+        tbTree,
+        (el) => el.type === 'input'
+      )[0];
+      updatedInput.props.onKeyDown({ key: 'Enter', preventDefault() {} });
+    } else {
+      const writeBtn = findReactElements(
+        tbTree,
+        (el) => el.type === 'button'
+      ).find((el) => extractText(el).trim() === `${which}^ := valor`);
+      assert.ok(writeBtn);
+      writeBtn.props.onClick();
+    }
+    simTree = simRunner.renderTree({ initialMode: 'sandbox' });
+    return renderToStaticMarkup(simTree);
+  };
+
   // Estado inicial: neutral / blue-, sin flechas SVG
   const htmlInitial = renderToStaticMarkup(simTree);
   assert.match(htmlInitial, /data-diagnostic-tone="neutral"/);
@@ -599,48 +897,48 @@ test('AC3 (Interactividad UI) - Controles reales de Sandbox actualizan flechas S
   );
 
   // 2. Cambiar input de p1 y aplicar con botón 'p1^ := valor'
-  {
-    const tb = findToolbars().p1;
-    let tbTree = p1Runner.renderTree(tb.props);
-    const inputEl = findReactElements(
-      tbTree,
-      (el) => el.type === 'input'
-    )[0];
-    assert.ok(inputEl);
-    inputEl.props.onChange({ target: { value: '777' } });
-    tbTree = p1Runner.renderTree(tb.props);
-    const writeBtn = findReactElements(
-      tbTree,
-      (el) => el.type === 'button'
-    ).find((el) => extractText(el).trim() === 'p1^ := valor');
-    writeBtn.props.onClick();
-    simTree = simRunner.renderTree({ initialMode: 'sandbox' });
-    const htmlAfterWrite = renderToStaticMarkup(simTree);
-    assert.match(htmlAfterWrite, /777/);
-    assert.match(htmlAfterWrite, /data-diagnostic-tone="success"/);
-  }
+  const htmlAfterWriteP1 = writePointerValue('p1', '777', false);
+  assert.match(htmlAfterWriteP1, /777/);
+  assert.match(htmlAfterWriteP1, /data-diagnostic-tone="success"/);
 
   // 3. Cambiar input de p1 y confirmar con tecla Enter
-  {
-    const tb = findToolbars().p1;
-    let tbTree = p1Runner.renderTree(tb.props);
-    const inputEl = findReactElements(
-      tbTree,
-      (el) => el.type === 'input'
-    )[0];
-    inputEl.props.onChange({ target: { value: '888' } });
-    tbTree = p1Runner.renderTree(tb.props);
-    const updatedInput = findReactElements(
-      tbTree,
-      (el) => el.type === 'input'
-    )[0];
-    updatedInput.props.onKeyDown({ key: 'Enter', preventDefault() {} });
-    simTree = simRunner.renderTree({ initialMode: 'sandbox' });
-    const htmlAfterEnter = renderToStaticMarkup(simTree);
-    assert.match(htmlAfterEnter, /888/);
-  }
+  const htmlAfterEnterP1 = writePointerValue('p1', '888', true);
+  assert.match(htmlAfterEnterP1, /888/);
 
-  // 4. p2 := p1 (aliasing) y luego p1 := nil (sin fuga aún) -> luego p2 := nil (FUGA -> warning / amber-)
+  // 4. new(p2) + p2^ := valor -> 512 B activos en Heap
+  clickToolbarButton('p2', 'new(p2)');
+  const htmlAfterWriteP2 = writePointerValue('p2', '333', false);
+  assert.match(htmlAfterWriteP2, /333/);
+  assert.match(
+    htmlAfterWriteP2,
+    /Dinámica Activa \(Heap\)<\/span><\/div><div[^>]*>512 B<\/div>/
+  );
+
+  // 5. Doble new(p2) -> fuga por sobrescritura (256 B fugados + 512 B activos)
+  const htmlAfterDoubleNewP2 = clickToolbarButton('p2', 'new(p2)');
+  assert.match(htmlAfterDoubleNewP2, /data-diagnostic-tone="warning"/);
+  assert.match(htmlAfterDoubleNewP2, /Fuga de memoria por doble new\(p2\)/);
+  assert.match(
+    htmlAfterDoubleNewP2,
+    /Fugada \(Leak\)<\/span><\/div><div[^>]*>256 B<\/div>/
+  );
+
+  // 6. Reiniciar -> vuelve a estado limpio y continúa con pruebas de aliasing y RTE 204
+  const clickReset = () => {
+    const resetBtn = findReactElements(
+      simTree,
+      (el) =>
+        el.type === 'button' && el.props['aria-label'] === 'Reiniciar Sandbox'
+    )[0];
+    assert.ok(resetBtn, 'Debe existir el botón Reiniciar Sandbox');
+    resetBtn.props.onClick();
+    simTree = simRunner.renderTree({ initialMode: 'sandbox' });
+    return renderToStaticMarkup(simTree);
+  };
+  clickReset();
+
+  // 7. new(p1) -> p2 := p1 (aliasing) -> p1 := nil (sin fuga aún) -> p2 := nil (FUGA -> warning / amber-)
+  clickToolbarButton('p1', 'new(p1)');
   clickToolbarButton('p2', 'p2 := p1');
   const htmlAfterNilP1 = clickToolbarButton('p1', 'p1 := nil');
   assert.match(htmlAfterNilP1, /data-diagnostic-tone="success"/);
@@ -658,13 +956,13 @@ test('AC3 (Interactividad UI) - Controles reales de Sandbox actualizan flechas S
     /Dinámica Activa \(Heap\)<\/span><\/div><div[^>]*>0 B<\/div>/
   );
 
-  // 5. dispose(p1) cuando p1 es nil -> error (red-) con RTE 204
+  // 8. dispose(p1) cuando p1 es nil -> error (red-) con RTE 204
   const htmlAfterRte = clickToolbarButton('p1', 'dispose(p1)');
   assert.match(htmlAfterRte, /data-diagnostic-tone="error"/);
   assert.match(htmlAfterRte, /border-red-500\/50/);
   assert.match(htmlAfterRte, /RTE 204/);
 
-  // 6. new(p1) + dispose(p1) -> puntero colgante con flecha SVG roja punteada (#ef4444 y stroke-dasharray)
+  // 9. new(p1) + dispose(p1) -> puntero colgante con flecha SVG roja punteada (#ef4444 y stroke-dasharray)
   clickToolbarButton('p1', 'new(p1)');
   const htmlAfterDangling = clickToolbarButton('p1', 'dispose(p1)');
   assert.match(htmlAfterDangling, /data-diagnostic-tone="warning"/);
@@ -672,15 +970,13 @@ test('AC3 (Interactividad UI) - Controles reales de Sandbox actualizan flechas S
   assert.match(htmlAfterDangling, /stroke-dasharray="5 4"/);
   assert.match(htmlAfterDangling, /COLGANTE/);
 
-  // 7. Clic en botón 'Reiniciar' -> vuelve a estado inicial neutral/blue- y 0 B en Heap
-  const resetBtn = findReactElements(
-    simTree,
-    (el) => el.type === 'button' && el.props['aria-label'] === 'Reiniciar Sandbox'
-  )[0];
-  assert.ok(resetBtn, 'Debe existir el botón Reiniciar Sandbox');
-  resetBtn.props.onClick();
-  simTree = simRunner.renderTree({ initialMode: 'sandbox' });
-  const htmlAfterReset = renderToStaticMarkup(simTree);
+  // 10. Doble dispose(p1) sobre puntero colgante -> RTE 204
+  const htmlAfterDoubleDispose = clickToolbarButton('p1', 'dispose(p1)');
+  assert.match(htmlAfterDoubleDispose, /data-diagnostic-tone="error"/);
+  assert.match(htmlAfterDoubleDispose, /Doble dispose\(p1\)/);
+
+  // 11. Clic en botón 'Reiniciar' -> vuelve a estado inicial neutral/blue- y 0 B en Heap
+  const htmlAfterReset = clickReset();
   assert.match(htmlAfterReset, /data-diagnostic-tone="neutral"/);
   assert.match(htmlAfterReset, /border-blue-500\/40/);
   assert.match(
