@@ -478,3 +478,81 @@ test('AC5 - Pista progresiva, Ver solución con confirmación y Reiniciar mantie
   assert.equal(state.hintsRevealedByAlgo[challenge.id], 0);
   assert.ok(state.completedIds.includes(challenge.id));
 });
+
+test('AC1/AC2/AC3 - Estética IDE oscura (lab-panel, lab-elevated, lab-inset, hairline, font-display, tabular-nums) sin slate-* ni sombras pesadas', async () => {
+  const mod = await loadModule();
+  const {
+    default: AlgorithmPractice,
+    PracticeView,
+    createInitialPracticeState,
+    practiceReducer
+  } = mod;
+
+  // Invariantes de exportaciones
+  for (const key of [
+    'COMPLETED_STORAGE_KEY',
+    'PracticeView',
+    'createInitialPracticeState',
+    'practiceReducer',
+    'readCompletedAlgorithms',
+    'saveCompletedAlgorithms',
+    'default'
+  ]) {
+    assert.ok(key in mod, `Debe exportar ${key}`);
+  }
+
+  const htmlDefault = renderPractice(AlgorithmPractice);
+  assert.match(htmlDefault, /Modo Práctica: Programá y Simulá en Pascal/);
+  assert.match(htmlDefault, /font-display/);
+  assert.match(htmlDefault, /lab-panel/);
+  assert.match(htmlDefault, /bg-lab-elevated/);
+  assert.match(htmlDefault, /bg-lab-inset/);
+  assert.match(htmlDefault, /border-white\/\[0\.08\]/);
+  assert.match(htmlDefault, /tabular-nums/);
+  assert.match(htmlDefault, /insertarOrdenado\.pas/);
+  assert.match(htmlDefault, /bg-blue-600 hover:bg-blue-500 text-white/);
+  assert.doesNotMatch(htmlDefault, /\bslate-\d+/);
+  assert.doesNotMatch(htmlDefault, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+
+  // Verificar estado aprobado (¡Perfecto! ¡Pasado!) y selector completado seleccionado sin slate-* ni sombras pesadas
+  const challenge = getChallengeById('corte-de-control');
+  const passEval = evaluateChallenge(challenge.id, challenge.solutionCode);
+  let state = createInitialPracticeState(challenge.id, [challenge.id]);
+  state = practiceReducer(state, {
+    type: 'EVALUATE_CODE',
+    algoId: challenge.id,
+    result: passEval
+  });
+  state = practiceReducer(state, { type: 'REVEAL_HINT', algoId: challenge.id });
+  state = practiceReducer(state, { type: 'REQUEST_SOLUTION' });
+
+  const htmlPassed = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: challenge.id,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlPassed, /¡Perfecto! ¡Pasado!/);
+  assert.match(htmlPassed, /data-completed="true"/);
+  assert.match(htmlPassed, /text-emerald-400/);
+  assert.doesNotMatch(htmlPassed, /\bslate-\d+/);
+  assert.doesNotMatch(htmlPassed, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+
+  // Verificar estado de error (sintaxis y caso fallido) sin slate-* ni sombras pesadas
+  const syntaxEval = evaluateChallenge('insertar-ordenado', 'procedure broken(\nbegin\nend;');
+  let errState = createInitialPracticeState('insertar-ordenado', []);
+  errState = practiceReducer(errState, {
+    type: 'EVALUATE_CODE',
+    algoId: 'insertar-ordenado',
+    result: syntaxEval
+  });
+  const htmlErr = renderPractice(PracticeView, {
+    state: errState,
+    activeAlgoId: 'insertar-ordenado',
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(htmlErr, /border-red-500/);
+  assert.doesNotMatch(htmlErr, /\bslate-\d+/);
+  assert.doesNotMatch(htmlErr, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+});

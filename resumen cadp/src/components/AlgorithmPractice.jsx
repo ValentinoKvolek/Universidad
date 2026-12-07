@@ -10,7 +10,7 @@ import {
   AlertTriangle,
   Lightbulb,
   Eye,
-  Code2,
+  FileCode2,
   Sparkles,
   Award,
   ListChecks
@@ -484,6 +484,11 @@ export function practiceReducer(state, action) {
   }
 }
 
+function getPascalFileName(challenge) {
+  const match = challenge?.starterCode?.match(/^(?:procedure|function)\s+([a-zA-Z_]\w*)/m);
+  return `${match?.[1] || challenge?.id || 'practica'}.pas`;
+}
+
 function renderInlineCodeText(text) {
   if (typeof text !== 'string') {
     return null;
@@ -494,7 +499,7 @@ function renderInlineCodeText(text) {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-800/90 border border-slate-700 text-blue-300 font-mono text-[11px]"
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-lab-elevated border border-white/[0.08] text-blue-300 font-mono text-[11px]"
         >
           {part.slice(1, -1)}
         </code>
@@ -504,7 +509,7 @@ function renderInlineCodeText(text) {
   });
 }
 
-function PascalCodeEditor({ code, activeLine, errorLine, onChange, onRunSimulate }) {
+function PascalCodeEditor({ code, fileName, activeLine, errorLine, onChange, onRunSimulate }) {
   const gutterRef = useRef(null);
   const highlightRef = useRef(null);
   const textareaRef = useRef(null);
@@ -542,26 +547,27 @@ function PascalCodeEditor({ code, activeLine, errorLine, onChange, onRunSimulate
   };
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
-        <div className="flex items-center gap-2">
-          <Code2 className="w-4 h-4 text-blue-400 shrink-0" />
-          <span className="text-xs font-mono font-bold text-slate-200 uppercase tracking-wider">
-            Editor Pascal Interactivo
+    <div className="lab-panel overflow-hidden flex flex-col">
+      {/* IDE Top File Tab Bar */}
+      <div className="bg-lab-elevated border-b border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileCode2 className="w-3.5 h-3.5 text-blue-400 shrink-0" aria-hidden="true" />
+          <span className="font-mono text-xs font-medium text-zinc-100 truncate">
+            {fileName}
           </span>
         </div>
-        <span className="text-[11px] font-mono text-slate-400">
+        <span className="text-[11px] font-mono tabular-nums text-zinc-400 shrink-0">
           {lines.length} líneas · Tab = 2 espacios
         </span>
       </div>
 
       {/* Editor surface with synchronized line numbers and active/error line highlight */}
-      <div className="relative flex rounded-xl border border-slate-800 bg-slate-950 overflow-hidden h-[360px] focus-within:border-blue-500/70 transition-colors">
+      <div className="relative flex bg-lab-inset overflow-hidden h-[360px] focus-within:ring-1 focus-within:ring-blue-500/60 lab-transition">
         {/* Line number gutter */}
         <div
           ref={gutterRef}
           aria-hidden="true"
-          className="w-11 shrink-0 py-3 bg-slate-900/70 border-r border-slate-800/90 overflow-hidden select-none font-mono text-xs text-right"
+          className="w-11 shrink-0 py-3 bg-lab-surface/60 border-r border-white/[0.08] overflow-hidden select-none font-mono tabular-nums text-xs text-right"
         >
           {lines.map((_, idx) => {
             const lineNum = idx + 1;
@@ -571,12 +577,12 @@ function PascalCodeEditor({ code, activeLine, errorLine, onChange, onRunSimulate
             return (
               <div
                 key={lineNum}
-                className={`h-6 leading-6 pr-2.5 transition-colors ${
+                className={`h-6 leading-6 pr-2.5 lab-transition ${
                   isError
-                    ? 'bg-red-500/25 text-red-300 font-bold'
+                    ? 'bg-red-500/20 text-red-300 font-semibold'
                     : isActive
-                    ? 'bg-blue-500/20 text-blue-300 font-bold'
-                    : 'text-slate-600'
+                    ? 'bg-blue-500/15 text-blue-300 font-semibold'
+                    : 'text-zinc-600'
                 }`}
               >
                 {lineNum}
@@ -586,7 +592,7 @@ function PascalCodeEditor({ code, activeLine, errorLine, onChange, onRunSimulate
         </div>
 
         {/* Code layer + transparent textarea */}
-        <div className="relative flex-1 overflow-hidden">
+        <div className="relative flex-1 min-w-0 overflow-hidden">
           <div
             ref={highlightRef}
             aria-hidden="true"
@@ -600,11 +606,11 @@ function PascalCodeEditor({ code, activeLine, errorLine, onChange, onRunSimulate
               return (
                 <div
                   key={lineNum}
-                  className={`h-6 leading-6 w-full transition-colors ${
+                  className={`h-6 leading-6 w-full lab-transition ${
                     isError
                       ? 'bg-red-500/20 border-l-2 border-red-500'
                       : isActive
-                      ? 'bg-blue-500/15 border-l-2 border-amber-400'
+                      ? 'bg-blue-500/15 border-l-2 border-blue-500'
                       : ''
                   }`}
                 />
@@ -623,19 +629,22 @@ function PascalCodeEditor({ code, activeLine, errorLine, onChange, onRunSimulate
             autoCapitalize="off"
             autoCorrect="off"
             aria-label="Editor de código Pascal"
-            className="relative z-10 w-full h-full py-3 px-3 bg-transparent text-slate-100 font-mono text-xs leading-6 resize-none overflow-auto focus:outline-none whitespace-pre caret-blue-400 selection:bg-blue-600/40"
+            className="relative z-10 w-full h-full py-3 px-3 bg-transparent text-zinc-100 font-mono text-xs leading-6 resize-none overflow-auto focus:outline-none whitespace-pre caret-blue-400 selection:bg-blue-600/40"
           />
         </div>
       </div>
 
-      <button
-        type="button"
-        onClick={onRunSimulate}
-        className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2"
-      >
-        <Play className="w-4 h-4" />
-        <span>Ejecutar y Simular</span>
-      </button>
+      {/* Primary Execution CTA Bar */}
+      <div className="bg-lab-elevated border-t border-white/[0.08] p-3">
+        <button
+          type="button"
+          onClick={onRunSimulate}
+          className="w-full py-2.5 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white border border-blue-500/50 font-semibold text-sm lab-transition lab-focus flex items-center justify-center gap-2"
+        >
+          <Play className="w-4 h-4" aria-hidden="true" />
+          <span>Ejecutar y Simular</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -655,13 +664,13 @@ function VerdictAndTestsPanel({
   return (
     <div className="space-y-4">
       {evalResult.passed ? (
-        <div className="rounded-2xl border border-emerald-500/70 bg-emerald-950/30 p-5 shadow-lg flex flex-col sm:flex-row sm:items-center gap-4">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center shrink-0">
-            <Award className="w-6 h-6 text-emerald-400" />
+        <div className="lab-panel border-emerald-500/45 bg-emerald-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-4">
+          <div className="w-10 h-10 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5 text-emerald-400" aria-hidden="true" />
           </div>
-          <div className="space-y-1">
-            <h4 className="text-base sm:text-lg font-bold text-emerald-300 flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="space-y-1 min-w-0">
+            <h4 className="font-display text-base sm:text-lg font-semibold text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" aria-hidden="true" />
               <span>¡Perfecto! ¡Pasado!</span>
             </h4>
             <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
@@ -671,42 +680,52 @@ function VerdictAndTestsPanel({
         </div>
       ) : (
         <div
-          className={`rounded-2xl border p-5 shadow-lg flex items-start gap-3.5 ${
+          className={`lab-panel p-4 sm:p-5 flex items-start gap-3.5 ${
             diagnostic?.tone === 'amber'
-              ? 'border-amber-500/70 bg-amber-950/25 text-amber-100'
-              : 'border-red-500/70 bg-red-950/30 text-red-100'
+              ? 'border-amber-500/50 bg-amber-500/10 text-amber-100'
+              : 'border-red-500/60 bg-red-500/10 text-red-100'
           }`}
         >
           <div
-            className={`p-2 rounded-xl border shrink-0 mt-0.5 ${
+            className={`p-2 rounded-lg border shrink-0 mt-0.5 ${
               diagnostic?.tone === 'amber'
-                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                : 'bg-red-500/20 border-red-500/50 text-red-300'
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-red-500/15 border-red-500/40 text-red-300'
             }`}
           >
-            <AlertTriangle className="w-5 h-5 text-amber-400" />
+            <AlertTriangle className="w-5 h-5 text-amber-400" aria-hidden="true" />
           </div>
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-red-200">
+              <span
+                className={`font-display text-sm font-semibold ${
+                  diagnostic?.tone === 'amber' ? 'text-amber-200' : 'text-red-200'
+                }`}
+              >
                 {diagnostic?.title || 'Error en la Evaluación'}
               </span>
               {diagnostic?.codeLabel && (
-                <span className="px-2 py-0.5 rounded bg-red-500/25 border border-red-400/60 font-mono text-[11px] font-bold text-amber-200">
+                <span
+                  className={`px-2 py-0.5 rounded bg-lab-inset border font-mono tabular-nums text-[11px] font-semibold ${
+                    diagnostic?.tone === 'amber'
+                      ? 'border-amber-500/40 text-amber-200'
+                      : 'border-red-500/40 text-amber-200'
+                  }`}
+                >
                   {diagnostic.codeLabel}
                 </span>
               )}
               {evalResult.error?.line && (
-                <span className="px-2 py-0.5 rounded bg-slate-900/80 border border-red-500/40 font-mono text-[11px] text-red-200">
+                <span className="px-2 py-0.5 rounded bg-lab-inset border border-white/[0.08] font-mono tabular-nums text-[11px] text-zinc-300">
                   Línea {evalResult.error.line}
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm leading-relaxed text-slate-200 break-words">
+            <p className="text-xs sm:text-sm leading-relaxed text-zinc-200 break-words">
               {evalResult.error?.message || evalResult.summary}
             </p>
             {evalResult.summary && evalResult.error?.message && evalResult.summary !== evalResult.error.message && (
-              <p className="text-xs text-amber-200/90 font-mono pt-0.5">
+              <p className="text-xs text-amber-200/90 font-mono pt-0.5 break-words">
                 {evalResult.summary}
               </p>
             )}
@@ -715,79 +734,77 @@ function VerdictAndTestsPanel({
       )}
 
       {testResults.length > 0 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div className="lab-panel p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
             <div className="flex items-center gap-2">
-              <ListChecks className="w-4 h-4 text-blue-400 shrink-0" />
-              <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-slate-200">
+              <ListChecks className="w-4 h-4 text-blue-400 shrink-0" aria-hidden="true" />
+              <h4 className="text-xs font-mono tabular-nums font-semibold uppercase tracking-wider text-zinc-200">
                 Casos de Prueba ({testResults.filter((t) => t.passed).length}/{testResults.length} aprobados)
               </h4>
             </div>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-zinc-400">
               Hacé clic en cualquier caso para animar su traza paso a paso
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <div className="space-y-2 min-w-[540px]">
-              {testResults.map((test) => {
-                const isSelected = test.id === selectedTestId;
-                return (
-                  <button
-                    key={test.id}
-                    type="button"
-                    onClick={() => onSelectTest(test.id)}
-                    aria-pressed={isSelected}
-                    className={`w-full text-left p-3 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      isSelected
-                        ? test.passed
-                          ? 'bg-blue-950/35 border-blue-500/80 ring-1 ring-blue-500/40'
-                          : 'bg-red-950/35 border-red-500/80 ring-1 ring-red-500/40'
-                        : test.passed
-                        ? 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-900/80'
-                        : 'bg-red-950/15 border-red-900/60 hover:border-red-500/60 hover:bg-red-950/25'
-                    }`}
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      {test.passed ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                      ) : (
-                        <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                      )}
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-semibold text-slate-100">
-                            {test.name}
+          <div className="space-y-2">
+            {testResults.map((test) => {
+              const isSelected = test.id === selectedTestId;
+              return (
+                <button
+                  key={test.id}
+                  type="button"
+                  onClick={() => onSelectTest(test.id)}
+                  aria-pressed={isSelected}
+                  className={`w-full text-left p-3 rounded-lg border lab-transition lab-focus flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isSelected
+                      ? test.passed
+                        ? 'bg-blue-500/10 border-blue-500/60'
+                        : 'bg-red-500/10 border-red-500/60'
+                      : test.passed
+                      ? 'bg-lab-inset border-white/[0.08] hover:border-white/[0.15] hover:bg-lab-elevated'
+                      : 'bg-red-500/[0.06] border-red-500/30 hover:border-red-500/50 hover:bg-red-500/10'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    {test.passed ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    ) : (
+                      <XCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-zinc-100">
+                          {test.name}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-lab-elevated text-zinc-300 border border-white/[0.08]">
+                          {test.isMain ? 'Caso Principal' : 'Caso Borde'}
+                        </span>
+                        {isSelected && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-500/15 text-blue-300 border border-blue-500/40">
+                            Traza activa
                           </span>
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-300 border border-slate-700">
-                            {test.isMain ? 'Caso Principal' : 'Caso Borde'}
-                          </span>
-                          {isSelected && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/40">
-                              Traza activa
-                            </span>
-                          )}
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px] font-mono">
+                        <div className="text-zinc-400 min-w-0 break-words">
+                          <span className="text-zinc-500">Esperado: </span>
+                          <span className="text-zinc-200">{test.expectedSummary}</span>
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 text-[11px] font-mono">
-                          <div className="text-slate-400">
-                            <span className="text-slate-500">Esperado: </span>
-                            <span className="text-slate-200">{test.expectedSummary}</span>
-                          </div>
-                          <div className={test.passed ? 'text-emerald-300' : 'text-red-300'}>
-                            <span className="text-slate-500">Obtenido: </span>
-                            <span>{test.actualSummary}</span>
-                          </div>
+                        <div className={`min-w-0 break-words ${test.passed ? 'text-emerald-300' : 'text-red-300'}`}>
+                          <span className="text-zinc-500">Obtenido: </span>
+                          <span>{test.actualSummary}</span>
                         </div>
                       </div>
                     </div>
+                  </div>
 
-                    <span className="text-[11px] font-mono text-blue-300 shrink-0">
-                      Simular ({Array.isArray(test.trace) ? test.trace.length : 0} pasos)
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                  <span className="text-[11px] font-mono tabular-nums text-blue-400 shrink-0">
+                    Simular ({Array.isArray(test.trace) ? test.trace.length : 0} pasos)
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -858,21 +875,23 @@ export function PracticeView({
     }
   };
 
+  const pascalFileName = getPascalFileName(challenge);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Top Challenge Selector & Prompt Card */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl space-y-5">
+      <div className="lab-panel p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <h2 className="font-display text-lg sm:text-xl font-semibold text-zinc-100 tracking-tight flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
               <span>Modo Práctica: Programá y Simulá en Pascal</span>
             </h2>
-            <p className="text-slate-300 text-xs sm:text-sm mt-1">
+            <p className="text-zinc-400 text-xs sm:text-sm mt-1 leading-relaxed">
               Elegí uno de los 5 algoritmos canónicos, escribí tu procedimiento y validalo frente al caso principal y los casos borde de examen.
             </p>
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs font-mono text-slate-300 self-start lg:self-auto shrink-0">
+          <div className="px-3 py-1.5 rounded-md bg-lab-inset border border-white/[0.08] text-xs font-mono tabular-nums text-zinc-300 self-start lg:self-auto shrink-0">
             Completados:{' '}
             <strong className="text-emerald-400">
               {state.completedIds.length}/{PRACTICE_CHALLENGES.length}
@@ -881,7 +900,7 @@ export function PracticeView({
         </div>
 
         {/* 5 Canonical Algorithm Selector Pills */}
-        <div className="flex flex-wrap gap-2 pt-4 border-t border-slate-800">
+        <div className="flex flex-wrap gap-2 pt-4 border-t border-white/[0.08]">
           {PRACTICE_CHALLENGES.map((item) => {
             const isSelected = item.id === challenge.id;
             const isCompleted = state.completedIds.includes(item.id);
@@ -892,18 +911,16 @@ export function PracticeView({
                 onClick={() => handleSelectAlgorithm(item.id)}
                 aria-pressed={isSelected}
                 data-completed={isCompleted ? 'true' : 'false'}
-                className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-all flex items-center gap-2 border ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium lab-transition lab-focus flex items-center gap-2 border ${
                   isSelected
-                    ? 'bg-blue-600 text-white border-blue-400/50 shadow-sm font-semibold'
-                    : 'bg-slate-800/80 text-slate-300 border-slate-700/70 hover:bg-slate-700'
+                    ? 'bg-lab-elevated border-blue-500/50 text-zinc-100 shadow-lab-highlight'
+                    : 'bg-lab-surface border-white/[0.08] hover:border-white/[0.15] text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 {isCompleted && (
                   <CheckCircle2
                     aria-label="Completado"
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      isSelected ? 'text-emerald-200' : 'text-emerald-400'
-                    }`}
+                    className="w-3.5 h-3.5 shrink-0 text-emerald-400"
                   />
                 )}
                 <span>{item.title}</span>
@@ -913,30 +930,30 @@ export function PracticeView({
         </div>
 
         {/* Challenge Prompt & Helper Action Buttons */}
-        <div className="bg-slate-950/80 border border-slate-800/90 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="bg-lab-inset border border-white/[0.08] rounded-lg p-4 space-y-3.5">
           <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-300 font-mono text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/30 text-blue-300 font-mono text-[11px] font-semibold">
                   {challenge.category}
                 </span>
-                <h3 className="text-sm sm:text-base font-bold text-white">
+                <h3 className="font-display text-sm sm:text-base font-semibold text-zinc-100">
                   {challenge.title}
                 </h3>
               </div>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                 {renderInlineCodeText(challenge.prompt)}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'REVEAL_HINT', algoId: challenge.id })}
                 disabled={hintsCount >= totalHints}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-amber-300 border border-amber-500/40 transition flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-md text-xs font-medium font-mono tabular-nums bg-amber-500/10 hover:bg-amber-500/20 disabled:opacity-45 text-amber-300 border border-amber-500/35 lab-transition lab-focus flex items-center gap-1.5"
               >
-                <Lightbulb className="w-3.5 h-3.5" />
+                <Lightbulb className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {hintsCount > 0 ? `Pista (${hintsCount}/${totalHints})` : 'Pista'}
                 </span>
@@ -945,18 +962,18 @@ export function PracticeView({
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'REQUEST_SOLUTION' })}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-md text-xs font-medium bg-lab-surface hover:bg-lab-elevated text-zinc-200 border border-white/[0.08] hover:border-white/[0.15] lab-transition lab-focus flex items-center gap-1.5"
               >
-                <Eye className="w-3.5 h-3.5 text-blue-400" />
+                <Eye className="w-3.5 h-3.5 text-blue-400 shrink-0" aria-hidden="true" />
                 <span>Ver solución</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => dispatch({ type: 'RESET_CHALLENGE', algoId: challenge.id })}
-                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-md text-xs font-medium bg-lab-surface hover:bg-lab-elevated text-zinc-300 hover:text-zinc-100 border border-white/[0.08] hover:border-white/[0.15] lab-transition lab-focus flex items-center gap-1.5"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-300" />
+                <RotateCcw className="w-3.5 h-3.5 text-zinc-400 shrink-0" aria-hidden="true" />
                 <span>Reiniciar</span>
               </button>
             </div>
@@ -964,7 +981,7 @@ export function PracticeView({
 
           {/* Inline confirmation for loading canonical solution */}
           {state.confirmSolution && (
-            <div className="rounded-xl border border-amber-500/60 bg-amber-950/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="rounded-lg border border-amber-500/45 bg-amber-500/10 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span className="text-xs text-amber-200 font-medium">
                 ¿Seguro que querés cargar la solución? Se reemplazará el código actual del editor.
               </span>
@@ -972,14 +989,14 @@ export function PracticeView({
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'CONFIRM_SOLUTION', algoId: challenge.id })}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 transition"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-zinc-950 lab-transition lab-focus"
                 >
                   Confirmar solución
                 </button>
                 <button
                   type="button"
                   onClick={() => dispatch({ type: 'CANCEL_SOLUTION' })}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                  className="px-3 py-1.5 rounded-md text-xs font-medium bg-lab-surface hover:bg-lab-elevated text-zinc-200 border border-white/[0.08] hover:border-white/[0.15] lab-transition lab-focus"
                 >
                   Cancelar
                 </button>
@@ -989,11 +1006,11 @@ export function PracticeView({
 
           {/* Progressive hints list */}
           {revealedHints.length > 0 && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-950/15 p-3.5 space-y-2">
-              <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-300">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] p-3.5 space-y-2">
+              <div className="text-[11px] font-mono tabular-nums font-semibold uppercase tracking-wider text-amber-300">
                 Pistas reveladas ({hintsCount}/{totalHints})
               </div>
-              <ol className="space-y-1.5 list-decimal list-inside text-xs text-slate-200 leading-relaxed">
+              <ol className="space-y-1.5 list-decimal list-inside text-xs text-zinc-200 leading-relaxed">
                 {revealedHints.map((hint, idx) => (
                   <li key={idx}>{renderInlineCodeText(hint)}</li>
                 ))}
@@ -1004,11 +1021,12 @@ export function PracticeView({
       </div>
 
       {/* Main Side-by-Side Workspace (Editor + Visual Arena) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Pascal Editor (5 cols) */}
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-5 min-w-0">
           <PascalCodeEditor
             code={code}
+            fileName={pascalFileName}
             activeLine={activeLine}
             errorLine={errorLine}
             onChange={(nextCode) =>
@@ -1018,22 +1036,22 @@ export function PracticeView({
           />
         </div>
 
-        {/* Right: Visual Arena & Playback Controls (7 cols) */}
-        <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <span>Simulación Paso a Paso</span>
-                {selectedTestMeta && (
-                  <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[11px] font-mono font-normal text-slate-300 truncate max-w-[260px]">
-                    {selectedTestMeta.name}
-                  </span>
-                )}
+        {/* Right: Visual Arena & Debugger Console (7 cols) */}
+        <div className="lg:col-span-7 min-w-0 lab-panel p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-white/[0.08]">
+            <div className="min-w-0 flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-base font-semibold text-zinc-100">
+                Simulación Paso a Paso
               </h3>
+              {selectedTestMeta && (
+                <span className="px-2 py-0.5 rounded bg-lab-elevated border border-white/[0.08] text-[11px] font-mono font-normal text-zinc-300 truncate max-w-[260px]">
+                  {selectedTestMeta.name}
+                </span>
+              )}
             </div>
-            <div className="px-2.5 py-1 bg-slate-800 border border-slate-700 rounded-lg text-xs font-mono font-medium text-blue-400">
+            <span className="px-2.5 py-1 bg-lab-elevated border border-white/[0.08] rounded-md text-xs font-mono tabular-nums font-medium text-blue-400">
               {totalSteps > 0 ? `Paso ${currentStepIdx + 1} de ${totalSteps}` : 'Sin ejecución'}
-            </div>
+            </span>
           </div>
 
           <PracticeVisualArena
@@ -1045,15 +1063,15 @@ export function PracticeView({
           {/* Step Explanation Box */}
           {currentStepData && (
             <div
-              className={`rounded-xl p-3.5 border-l-4 text-xs sm:text-sm leading-relaxed transition-colors ${
+              className={`rounded-lg p-3.5 border border-l-2 text-xs sm:text-sm leading-relaxed lab-transition ${
                 stepError
-                  ? 'bg-red-950/35 border-red-500 text-red-100'
-                  : 'bg-slate-950/80 border-blue-500 text-slate-200'
+                  ? 'bg-red-500/10 border-red-500/40 border-l-red-500 text-red-100'
+                  : 'bg-lab-inset border-white/[0.08] border-l-blue-500 text-zinc-200'
               }`}
             >
               <span
-                className={`text-[11px] font-mono uppercase tracking-wider block mb-1 ${
-                  stepError ? 'text-red-300 font-bold' : 'text-blue-400'
+                className={`text-[11px] font-mono tabular-nums uppercase tracking-wider block mb-1 ${
+                  stepError ? 'text-red-300 font-semibold' : 'text-blue-400 font-semibold'
                 }`}
               >
                 {stepError
@@ -1064,12 +1082,12 @@ export function PracticeView({
             </div>
           )}
 
-          {/* Playback Controls */}
-          <div className="pt-2 space-y-2.5">
+          {/* Debugger Transport Console */}
+          <div className="bg-lab-inset border border-white/[0.08] rounded-lg p-3 space-y-2.5">
             {totalSteps > 0 && (
-              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div className="w-full h-1 bg-lab-elevated rounded-full overflow-hidden">
                 <div
-                  className={`h-full transition-all duration-300 ${
+                  className={`h-full lab-transition ${
                     stepError ? 'bg-red-500' : 'bg-blue-500'
                   }`}
                   style={{ width: `${progressPercent}%` }}
@@ -1078,24 +1096,14 @@ export function PracticeView({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={totalSteps === 0}
-                  onClick={() => dispatch({ type: 'RESET_PLAYBACK', algoId: challenge.id })}
-                  className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800 text-slate-200 border border-slate-700 rounded-lg transition flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reiniciar</span>
-                </button>
-
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   disabled={totalSteps === 0 || currentStepIdx <= 0}
                   onClick={() => dispatch({ type: 'PREV_STEP', algoId: challenge.id })}
-                  className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800 text-slate-200 border border-slate-700 rounded-lg transition flex items-center gap-1"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-lab-surface hover:bg-lab-elevated disabled:opacity-40 disabled:hover:bg-lab-surface text-zinc-200 border border-white/[0.08] hover:border-white/[0.15] rounded-md lab-transition lab-focus flex items-center gap-1.5"
                 >
-                  <SkipBack className="w-3.5 h-3.5" />
+                  <SkipBack className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
                   <span>Paso Anterior</span>
                 </button>
 
@@ -1103,16 +1111,16 @@ export function PracticeView({
                   type="button"
                   disabled={totalSteps <= 1}
                   onClick={() => dispatch({ type: 'TOGGLE_PLAY', algoId: challenge.id })}
-                  className="px-4 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white rounded-lg transition flex items-center gap-1.5 shadow-sm"
+                  className="px-3.5 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:hover:bg-blue-600 text-white border border-blue-500/50 rounded-md lab-transition lab-focus flex items-center gap-1.5"
                 >
                   {state.isPlaying ? (
                     <>
-                      <Pause className="w-3.5 h-3.5" />
+                      <Pause className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Pausar</span>
                     </>
                   ) : (
                     <>
-                      <Play className="w-3.5 h-3.5" />
+                      <Play className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Reproducir</span>
                     </>
                   )}
@@ -1122,12 +1130,26 @@ export function PracticeView({
                   type="button"
                   disabled={totalSteps === 0 || currentStepIdx >= totalSteps - 1}
                   onClick={() => dispatch({ type: 'NEXT_STEP', algoId: challenge.id })}
-                  className="px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:hover:bg-slate-800 text-slate-200 border border-slate-700 rounded-lg transition flex items-center gap-1"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-lab-surface hover:bg-lab-elevated disabled:opacity-40 disabled:hover:bg-lab-surface text-zinc-200 border border-white/[0.08] hover:border-white/[0.15] rounded-md lab-transition lab-focus flex items-center gap-1.5"
                 >
                   <span>Paso Siguiente</span>
-                  <SkipForward className="w-3.5 h-3.5" />
+                  <SkipForward className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  disabled={totalSteps === 0}
+                  onClick={() => dispatch({ type: 'RESET_PLAYBACK', algoId: challenge.id })}
+                  className="px-2.5 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-100 bg-lab-surface hover:bg-lab-elevated disabled:opacity-40 disabled:hover:bg-lab-surface border border-white/[0.08] hover:border-white/[0.15] rounded-md lab-transition lab-focus flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reiniciar</span>
                 </button>
               </div>
+
+              <span className="px-2.5 py-1 bg-lab-elevated border border-white/[0.08] rounded-md text-xs font-mono tabular-nums font-medium text-zinc-200 ml-auto">
+                {totalSteps > 0 ? `Paso ${currentStepIdx + 1} de ${totalSteps}` : 'Paso 0 de 0'}
+              </span>
             </div>
           </div>
         </div>
