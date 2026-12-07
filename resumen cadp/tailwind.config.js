@@ -8,6 +8,14 @@ export default {
   theme: {
     extend: {
       colors: {
+        lab: {
+          canvas: '#09090b',
+          surface: '#111114',
+          elevated: '#17171b',
+          inset: '#0c0c0f',
+          border: 'rgba(255, 255, 255, 0.08)',
+          'border-hover': 'rgba(255, 255, 255, 0.15)',
+        },
         unlp: {
           primary: '#1e293b',   // Slate 800
           accent: '#3b82f6',    // Cobalt Blue
@@ -20,9 +28,13 @@ export default {
         }
       },
       fontFamily: {
-        mono: ['"JetBrains Mono"', 'Fira Code', 'Menlo', 'monospace'],
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
-      }
+        display: ['"Space Grotesk"', 'system-ui', 'sans-serif'],
+        sans: ['"IBM Plex Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+      },
+      boxShadow: {
+        'lab-highlight': 'inset 0 1px 0 0 rgba(255, 255, 255, 0.04)',
+      },
     },
   },
   plugins: [],
