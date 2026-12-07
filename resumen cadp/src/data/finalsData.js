@@ -6,74 +6,98 @@ export const FINALS_BANK = [
     overview: 'Examen de mesa reciente con Práctica de Simulación y Teórico de Traza + V/F + Análisis de IA.',
     practiceStatement: `1. Suponga que se quiere implementar un juego de cartas. De cada carta se conoce número (1..12) y palo al que pertenece (oro, copa, espada o basto). Hay dos niños que van a jugar a este juego y para eso disponen de su conjunto de cartas (como máximo 15). En cada ronda del juego los niños comparan entre sí la primera carta de su conjunto, y aquel niño que tiene la carta más chica pone al final de su conjunto de cartas su carta y la de su oponente (suponga que siempre una carta es más baja). El juego finaliza cuando alguno de los dos niños queda sin cartas para jugar. MODULARICE.`,
     practiceSolution: `program juego_cartas;
-const
-  MAX_CARTAS = 30; { DimF para que quepan las cartas ganadas }
 type
   rangoNumero = 1..12;
-  tipoPalo = (oro, copa, espada, basto);
   carta = record
     numero: rangoNumero;
-    palo: tipoPalo;
+    palo: string[10]; { oro, copa, espada o basto }
   end;
-  vectorCartas = array[1..MAX_CARTAS] of carta;
+
+  lista = ^nodo;
+  nodo = record
+    elem: carta;
+    sig: lista;
+  end;
+
+  { Guardar pri y ult permite sacar adelante y agregar atras en O(1) }
   mazo = record
-    cartas: vectorCartas;
-    dimL: integer;
+    pri: lista;
+    ult: lista;
   end;
 
-{ Extrae y elimina la primera carta con corrimiento a la izquierda }
-procedure sacarPrimeraCarta(var m: mazo; var c: carta);
-var
-  i: integer;
+procedure cargarCartas(var m1, m2: mazo);
 begin
-  c := m.cartas[1];
-  for i := 1 to m.dimL - 1 do
-    m.cartas[i] := m.cartas[i + 1];
-  m.dimL := m.dimL - 1;
+  { se dispone }
 end;
 
-{ Agrega una carta al final del mazo }
-procedure agregarAlFinal(var m: mazo; c: carta);
+function esMasChica(c1, c2: carta): boolean;
 begin
-  m.dimL := m.dimL + 1;
-  m.cartas[m.dimL] := c;
+  esMasChica := (c1.numero < c2.numero);
 end;
 
-procedure jugarRonda(var nino1, nino2: mazo);
-var
-  c1, c2: carta;
+{ Desengancha el primer nodo en O(1) sin hacer dispose ni corrimientos }
+procedure sacarPrimeraCarta(var m: mazo; var nodoCarta: lista);
 begin
-  sacarPrimeraCarta(nino1, c1);
-  sacarPrimeraCarta(nino2, c2);
-  
-  if (c1.numero < c2.numero) then
-  begin
-    { Nino 1 tiene la carta mas chica: gana las dos }
-    agregarAlFinal(nino1, c1);
-    agregarAlFinal(nino1, c2);
-  end
+  nodoCarta := m.pri;
+  m.pri := m.pri^.sig;
+  nodoCarta^.sig := nil;
+  if (m.pri = nil) then
+    m.ult := nil;
+end;
+
+{ Engancha el nodo existente al final en O(1) sin hacer new ni recorrer }
+procedure agregarCartaAtras(var m: mazo; nodoCarta: lista);
+begin
+  nodoCarta^.sig := nil;
+  if (m.pri = nil) then
+    m.pri := nodoCarta
   else
-  begin
-    { Nino 2 tiene la carta mas chica: gana las dos }
-    agregarAlFinal(nino2, c2);
-    agregarAlFinal(nino2, c1);
-  end;
+    m.ult^.sig := nodoCarta;
+  m.ult := nodoCarta;
 end;
 
-procedure simularJuego(var nino1, nino2: mazo);
+procedure simularJuego(var m1, m2: mazo);
+var
+  c1, c2: lista;
 begin
-  while (nino1.dimL > 0) and (nino2.dimL > 0) do
-    jugarRonda(nino1, nino2);
-    
-  if (nino1.dimL = 0) then
+  while (m1.pri <> nil) and (m2.pri <> nil) do
+  begin
+    sacarPrimeraCarta(m1, c1);
+    sacarPrimeraCarta(m2, c2);
+
+    if esMasChica(c1^.elem, c2^.elem) then
+    begin
+      { Nino 1 tiene la carta mas chica: pone al final su carta y la de su oponente }
+      agregarCartaAtras(m1, c1);
+      agregarCartaAtras(m1, c2);
+    end
+    else
+    begin
+      { Nino 2 tiene la carta mas chica: pone al final su carta y la de su oponente }
+      agregarCartaAtras(m2, c2);
+      agregarCartaAtras(m2, c1);
+    end;
+  end;
+
+  if (m1.pri = nil) then
     writeln('El nino 1 se quedo sin cartas. Ganador: Nino 2!')
   else
     writeln('El nino 2 se quedo sin cartas. Ganador: Nino 1!');
-end;`,
+end;
+
+var
+  m1, m2: mazo;
+begin
+  m1.pri := nil; m1.ult := nil;
+  m2.pri := nil; m2.ult := nil;
+  cargarCartas(m1, m2);
+  simularJuego(m1, m2);
+end.`,
     docenteCriteria: [
-      'Uso obligatorio de procedimientos modulares (sacar, agregar, jugarRonda).',
-      'Corrimiento correcto hacia la izquierda para sacar la primera carta.',
-      'Control riguroso de condición de corte en el bucle principal: (nino1.dimL > 0) and (nino2.dimL > 0).'
+      'Elección de estructura (trampa del "como máximo 15"): por la alta cantidad de borrados al principio e inserciones al final en cada ronda, usar Lista Enlazada con punteros pri y ult (tipo Cola/FIFO) es O(1) por ronda. Con un vector común, sacar la primera carta exige corrimiento O(N) en cada ronda.',
+      'Reutilización eficiente de nodos: desenganchar el nodo en sacarPrimeraCarta y reengancharlo al final con agregarCartaAtras evita alocar/liberar memoria (new/dispose) innecesariamente en cada ronda.',
+      'Manejo correcto de casos borde de punteros: actualizar m.ult := nil cuando m.pri queda en nil al sacar la última carta, y cortar nodoCarta^.sig := nil para no generar ciclos.',
+      'Control riguroso de condición de corte en el bucle principal: (m1.pri <> nil) and (m2.pri <> nil) y modularización clara.'
     ]
   },
   {
