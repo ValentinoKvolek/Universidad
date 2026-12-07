@@ -10,6 +10,7 @@ import {
 import MemoryTelemetryBar from './memory/MemoryTelemetryBar.jsx';
 import MemoryDiagram from './memory/MemoryDiagram.jsx';
 import PascalCodeViewer from './memory/PascalCodeViewer.jsx';
+import FundamentosView from './memory/FundamentosView.jsx';
 import {
   Layers,
   Database,
@@ -29,7 +30,8 @@ export {
   computeMemoryTelemetry,
   MemoryTelemetryBar,
   MemoryDiagram,
-  PascalCodeViewer
+  PascalCodeViewer,
+  FundamentosView
 };
 
 function getLogToneClass(log) {
@@ -140,6 +142,9 @@ export default function MemorySimulator({
       `${currentStep.label || ''} ${currentStep.explanation || currentStep.desc || ''}`
     );
 
+  const isGuidedMode =
+    mode === MEMORY_MODES.OPERATIONS || mode === MEMORY_MODES.TRAPS;
+
   return (
     <div className="space-y-5">
       {/* Header & Mode Selector */}
@@ -170,16 +175,16 @@ export default function MemorySimulator({
                 setIsPlaying(false);
                 dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS });
               }}
-              aria-pressed={mode !== MEMORY_MODES.SANDBOX}
+              aria-pressed={isGuidedMode}
               className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-2 ${
-                mode !== MEMORY_MODES.SANDBOX
+                isGuidedMode
                   ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100 shadow-lab-highlight'
                   : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
               }`}
             >
               <Layers
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  mode !== MEMORY_MODES.SANDBOX ? 'text-blue-400' : 'text-zinc-500'
+                  isGuidedMode ? 'text-blue-400' : 'text-zinc-500'
                 }`}
                 aria-hidden="true"
               />
@@ -211,10 +216,11 @@ export default function MemorySimulator({
           </div>
         </div>
 
-        {mode !== MEMORY_MODES.SANDBOX && (
+        {isGuidedMode && (
           <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-white/[0.08]">
             {MEMORY_SCENARIOS.map((s) => {
               const isSelected = selectedScenarioId === s.id;
+
               return (
                 <button
                   key={s.id}
@@ -238,7 +244,18 @@ export default function MemorySimulator({
         )}
       </div>
 
-      {mode !== MEMORY_MODES.SANDBOX ? (
+      {mode === MEMORY_MODES.FUNDAMENTALS ? (
+        <FundamentosView
+          inspectorFocus={inspectorFocus}
+          onSelectFocus={(focus) =>
+            dispatch({ type: 'SET_INSPECTOR_FOCUS', focus })
+          }
+          onContinue={() => {
+            setIsPlaying(false);
+            dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS });
+          }}
+        />
+      ) : isGuidedMode ? (
         /* Guided Scenarios Mode */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Inspector: Stack vs Heap (8 cols) */}
