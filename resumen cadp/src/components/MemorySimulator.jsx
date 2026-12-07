@@ -1,4 +1,4 @@
-import React, { useReducer } from 'react';
+import React, { useReducer, useState } from 'react';
 import { MEMORY_SCENARIOS } from '../data/memoryData.js';
 import {
   MEMORY_MODES,
@@ -7,6 +7,9 @@ import {
   memoryReducer,
   computeMemoryTelemetry
 } from './memory/memoryState.js';
+import MemoryTelemetryBar from './memory/MemoryTelemetryBar.jsx';
+import MemoryDiagram from './memory/MemoryDiagram.jsx';
+import PascalCodeViewer from './memory/PascalCodeViewer.jsx';
 import {
   Layers,
   Database,
@@ -14,10 +17,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   RotateCcw,
-  ArrowRight,
-  ArrowLeft,
   Terminal,
-  Code2,
   Cpu
 } from 'lucide-react';
 
@@ -26,97 +26,11 @@ export {
   parseByteSize,
   createInitialMemoryState,
   memoryReducer,
-  computeMemoryTelemetry
+  computeMemoryTelemetry,
+  MemoryTelemetryBar,
+  MemoryDiagram,
+  PascalCodeViewer
 };
-
-const SLOT_STYLES = {
-  valid: {
-    card: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100',
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-    addr: 'bg-lab-inset border-emerald-500/35 text-emerald-300'
-  },
-  leak: {
-    card: 'bg-amber-500/10 border-amber-500/45 text-amber-100',
-    badge: 'bg-amber-500/20 text-amber-300 border-amber-500/45',
-    addr: 'bg-lab-inset border-amber-500/35 text-amber-300'
-  },
-  dangling: {
-    card: 'bg-red-500/15 border-red-500/50 text-red-100',
-    badge: 'bg-red-500/20 text-red-300 border-red-500/50',
-    addr: 'bg-lab-inset border-red-500/40 text-red-300'
-  },
-  error: {
-    card: 'bg-red-500/15 border-red-500/60 text-red-100',
-    badge: 'bg-red-500/25 text-red-200 border-red-500/60',
-    addr: 'bg-lab-inset border-red-500/50 text-red-300'
-  },
-  neutral: {
-    card: 'bg-lab-elevated border-white/[0.08] text-zinc-200',
-    badge: 'bg-lab-inset text-zinc-400 border-white/[0.08]',
-    addr: 'bg-lab-inset border-white/[0.08] text-zinc-400'
-  }
-};
-
-function classifyGuidedStackItem(item, heap) {
-  if (item.error) {
-    return { variant: 'error', statusLabel: 'RTE 204' };
-  }
-  if (item.dangling) {
-    return { variant: 'dangling', statusLabel: 'COLGANTE · RTE 204' };
-  }
-  if (item.leak) {
-    return { variant: 'leak', statusLabel: 'FUGA' };
-  }
-  const rawHex = String(item.val || '').match(/^0x[0-9a-f]+/i)?.[0];
-  if (rawHex) {
-    const activeTarget = heap.some(
-      (h) => h.address.toUpperCase() === rawHex.toUpperCase() && h.status === 'ACTIVO'
-    );
-    if (activeTarget || item.valid) {
-      return { variant: 'valid', statusLabel: 'VÁLIDO' };
-    }
-    return { variant: 'dangling', statusLabel: 'COLGANTE · RTE 204' };
-  }
-  if (item.val === 'nil') {
-    return { variant: 'neutral', statusLabel: 'NIL' };
-  }
-  return { variant: 'neutral', statusLabel: 'INDEF' };
-}
-
-function classifySandboxStackItem(address, heap) {
-  if (!address || address === 'nil') {
-    return { variant: 'neutral', statusLabel: 'NIL' };
-  }
-  const activeTarget = heap.some(
-    (h) => h.address === address && h.status === 'ACTIVO'
-  );
-  if (activeTarget) {
-    return { variant: 'valid', statusLabel: 'VÁLIDO' };
-  }
-  return { variant: 'dangling', statusLabel: 'COLGANTE · RTE 204' };
-}
-
-function getHeapBlockStyles(status) {
-  if (status === 'LEAK') {
-    return {
-      card: 'bg-red-500/15 border-red-500/50 text-red-100',
-      badge: 'bg-red-500/25 text-red-200 border-red-500/50',
-      label: 'FUGA · HUÉRFANO'
-    };
-  }
-  if (status === 'LIBERADO') {
-    return {
-      card: 'bg-amber-500/10 border-amber-500/45 text-amber-100',
-      badge: 'bg-amber-500/20 text-amber-300 border-amber-500/45',
-      label: 'LIBERADO'
-    };
-  }
-  return {
-    card: 'bg-emerald-500/10 border-emerald-500/40 text-emerald-100',
-    badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-    label: 'ACTIVO'
-  };
-}
 
 function getLogToneClass(log) {
   if (log.includes('RTE 204') || log.includes('ERROR FATAL')) {
@@ -132,101 +46,6 @@ function getLogToneClass(log) {
     return 'border-l-blue-500 text-blue-300';
   }
   return 'border-l-zinc-700 text-zinc-400';
-}
-
-function MemoryRegionPanel({
-  title,
-  accentColor,
-  metricsText,
-  extraBadge,
-  footerText,
-  children
-}) {
-  return (
-    <section className="lab-panel overflow-hidden flex flex-col min-w-0">
-      <header className="bg-lab-elevated px-3.5 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${accentColor}`}
-            aria-hidden="true"
-          />
-          <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-zinc-200 truncate">
-            {title}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {extraBadge}
-          <span className="text-[11px] font-mono tabular-nums text-zinc-400 bg-lab-inset border border-white/[0.08] rounded px-2 py-0.5">
-            {metricsText}
-          </span>
-        </div>
-      </header>
-
-      <div className="p-3 bg-lab-inset lab-dot-grid flex-1 space-y-2">
-        {children}
-      </div>
-
-      <footer className="px-3.5 py-2 border-t border-white/[0.08] bg-lab-surface text-[11px] font-mono tabular-nums text-zinc-500">
-        {footerText}
-      </footer>
-    </section>
-  );
-}
-
-function StackSlotRow({ name, typeLabel, value, variant, statusLabel }) {
-  const styles = SLOT_STYLES[variant] || SLOT_STYLES.neutral;
-  return (
-    <div
-      className={`p-2.5 rounded-lg border lab-transition flex flex-wrap items-center justify-between gap-2 font-mono text-xs ${styles.card}`}
-    >
-      <div className="min-w-0">
-        <span className="font-semibold text-zinc-100">{name}</span>
-        <span className="text-[11px] text-zinc-400 block tabular-nums">
-          {typeLabel}
-        </span>
-      </div>
-      <div className="flex items-center gap-1.5 flex-wrap justify-end">
-        <span
-          className={`px-2 py-0.5 rounded border text-[11px] tabular-nums ${styles.addr}`}
-        >
-          {value}
-        </span>
-        <span
-          className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold tracking-wide ${styles.badge}`}
-        >
-          {statusLabel}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function HeapBlockCard({ address, size, content, status }) {
-  const styles = getHeapBlockStyles(status);
-  return (
-    <div
-      className={`p-3 rounded-lg border lab-transition text-xs font-mono space-y-1.5 ${styles.card}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-zinc-100 tabular-nums">
-            {address}
-          </span>
-          <span className="text-[11px] text-zinc-400 tabular-nums">
-            {size}
-          </span>
-        </div>
-        <span
-          className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold tracking-wide ${styles.badge}`}
-        >
-          {styles.label}
-        </span>
-      </div>
-      <div className="text-[11px] text-zinc-300 font-sans leading-snug">
-        {content}
-      </div>
-    </div>
-  );
 }
 
 function SandboxPointerToolbar({ pointerName, accentTextClass, dispatch }) {
@@ -292,9 +111,11 @@ export default function MemorySimulator({
     { initialMode, initialScenarioId, initialStepIndex },
     createInitialMemoryState
   );
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const {
     mode,
+    inspectorFocus,
     selectedScenarioId,
     stepIndex,
     sandboxStack,
@@ -307,30 +128,17 @@ export default function MemorySimulator({
     MEMORY_SCENARIOS[0];
   const currentStep = scenario.steps[stepIndex] || scenario.steps[0];
 
-  // Metrics (tabular-nums)
-  const guidedStackCount = currentStep.stack.length;
-  const guidedStackBytes = guidedStackCount * 4;
-  const guidedHeapActive = currentStep.heap.filter(
-    (h) => h.status !== 'LIBERADO'
-  ).length;
-  const guidedHeapLeaks = currentStep.heap.filter(
-    (h) => h.status === 'LEAK'
-  ).length;
-  const guidedHeapBytes = currentStep.heap.reduce(
-    (sum, h) => sum + parseByteSize(h.size),
-    0
-  );
+  const guidedTelemetry = computeMemoryTelemetry(currentStep);
+  const sandboxTelemetry = computeMemoryTelemetry(state);
 
-  const sandboxHeapBytes = sandboxHeap.reduce(
-    (sum, h) => sum + parseByteSize(h.size),
-    0
-  );
-  const sandboxLeaks = sandboxHeap.filter((h) => h.status === 'LEAK').length;
-
-  const codeLines = scenario.code.split('\n');
   const hasStepIssue = currentStep.stack.some(
     (item) => item.error || item.dangling || item.leak
   );
+  const hasStepError =
+    currentStep.stack.some((item) => item.error || item.dangling) ||
+    /RTE 204/i.test(
+      `${currentStep.label || ''} ${currentStep.explanation || currentStep.desc || ''}`
+    );
 
   return (
     <div className="space-y-5">
@@ -358,9 +166,10 @@ export default function MemorySimulator({
           >
             <button
               type="button"
-              onClick={() =>
-                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS })
-              }
+              onClick={() => {
+                setIsPlaying(false);
+                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS });
+              }}
               aria-pressed={mode !== MEMORY_MODES.SANDBOX}
               className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-2 ${
                 mode !== MEMORY_MODES.SANDBOX
@@ -378,9 +187,10 @@ export default function MemorySimulator({
             </button>
             <button
               type="button"
-              onClick={() =>
-                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.SANDBOX })
-              }
+              onClick={() => {
+                setIsPlaying(false);
+                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.SANDBOX });
+              }}
               aria-pressed={mode === MEMORY_MODES.SANDBOX}
               className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-2 ${
                 mode === MEMORY_MODES.SANDBOX
@@ -409,9 +219,10 @@ export default function MemorySimulator({
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() =>
-                    dispatch({ type: 'SELECT_SCENARIO', scenarioId: s.id })
-                  }
+                  onClick={() => {
+                    setIsPlaying(false);
+                    dispatch({ type: 'SELECT_SCENARIO', scenarioId: s.id });
+                  }}
                   aria-pressed={isSelected}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium border lab-transition lab-focus ${
                     isSelected
@@ -447,62 +258,13 @@ export default function MemorySimulator({
               </div>
             </div>
 
-            {/* Stack & Heap Split */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <MemoryRegionPanel
-                title="STACK · MEMORIA ESTÁTICA"
-                accentColor="bg-blue-400"
-                metricsText={`${guidedStackCount} vars · ${guidedStackBytes} B`}
-                footerText="Punteros de 4 B estáticos · Tiempo de compilación"
-              >
-                {currentStep.stack.map((item, idx) => {
-                  const { variant, statusLabel } = classifyGuidedStackItem(
-                    item,
-                    currentStep.heap
-                  );
-                  return (
-                    <StackSlotRow
-                      key={`${item.name}-${idx}`}
-                      name={item.name}
-                      typeLabel={item.type}
-                      value={item.val}
-                      variant={variant}
-                      statusLabel={statusLabel}
-                    />
-                  );
-                })}
-              </MemoryRegionPanel>
+            <MemoryTelemetryBar telemetry={guidedTelemetry} />
 
-              <MemoryRegionPanel
-                title="HEAP · MEMORIA DINÁMICA"
-                accentColor="bg-emerald-400"
-                metricsText={`${guidedHeapActive} blq · ${guidedHeapBytes} B`}
-                extraBadge={
-                  guidedHeapLeaks > 0 ? (
-                    <span className="text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/45">
-                      {guidedHeapLeaks} {guidedHeapLeaks === 1 ? 'fuga' : 'fugas'}
-                    </span>
-                  ) : null
-                }
-                footerText="Alocado con new() · Liberado con dispose()"
-              >
-                {currentStep.heap.length === 0 ? (
-                  <div className="h-28 flex items-center justify-center text-xs font-mono text-zinc-500 border border-dashed border-white/[0.08] rounded-lg">
-                    Heap vacío · 0 bloques alocados
-                  </div>
-                ) : (
-                  currentStep.heap.map((h, idx) => (
-                    <HeapBlockCard
-                      key={`${h.address}-${idx}`}
-                      address={h.address}
-                      size={h.size}
-                      content={h.content}
-                      status={h.status}
-                    />
-                  ))
-                )}
-              </MemoryRegionPanel>
-            </div>
+            <MemoryDiagram
+              stack={currentStep.stack}
+              heap={currentStep.heap}
+              inspectorFocus={inspectorFocus}
+            />
 
             {/* Step Explanation Callout */}
             <div
@@ -530,76 +292,27 @@ export default function MemorySimulator({
                   {currentStep.label}
                 </h4>
                 <p className="text-zinc-200 text-xs sm:text-sm mt-1 whitespace-pre-line leading-relaxed">
-                  {currentStep.desc}
+                  {currentStep.explanation || currentStep.desc}
                 </p>
-              </div>
-            </div>
-
-            {/* Stepper Controls */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
-              <button
-                type="button"
-                onClick={() => dispatch({ type: 'RESET_STEP' })}
-                aria-label="Reiniciar pasos"
-                className="p-2 text-zinc-400 hover:text-zinc-100 bg-lab-surface hover:bg-lab-elevated border border-white/[0.08] rounded-lg lab-transition lab-focus"
-              >
-                <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={stepIndex === 0}
-                  onClick={() => dispatch({ type: 'PREV_STEP' })}
-                  className="px-3 py-1.5 text-xs font-medium bg-lab-surface hover:bg-lab-elevated border border-white/[0.08] disabled:opacity-40 text-zinc-200 rounded-lg lab-transition lab-focus flex items-center gap-1.5"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Anterior</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={stepIndex === scenario.steps.length - 1}
-                  onClick={() => dispatch({ type: 'NEXT_STEP' })}
-                  className="px-3.5 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-lg lab-transition lab-focus flex items-center gap-1.5"
-                >
-                  <span>Siguiente Paso</span>
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
               </div>
             </div>
           </div>
 
           {/* Right Column: Code Viewer & Rules (4 cols) */}
           <div className="lg:col-span-4 space-y-4 min-w-0">
-            <div className="lab-panel p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-mono font-semibold text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <Code2 className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
-                  <span>Código de Examen</span>
-                </h4>
-                <span className="text-[10px] font-mono tabular-nums text-zinc-500 bg-lab-inset border border-white/[0.08] rounded px-1.5 py-0.5">
-                  {codeLines.length} líneas
-                </span>
-              </div>
-
-              <div className="bg-lab-inset border border-white/[0.08] rounded-lg overflow-x-auto py-2.5 px-1">
-                <div className="font-mono text-xs leading-relaxed min-w-max">
-                  {codeLines.map((line, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-start px-2 hover:bg-white/[0.03]"
-                    >
-                      <span className="w-7 shrink-0 text-right pr-3 text-zinc-600 select-none tabular-nums border-r border-white/[0.06]">
-                        {idx + 1}
-                      </span>
-                      <span className="pl-3 text-zinc-200 whitespace-pre">
-                        {line || ' '}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
+            <PascalCodeViewer
+              scenario={scenario}
+              activeLine={currentStep.activeLine}
+              hasError={hasStepError}
+              stepIndex={stepIndex}
+              totalSteps={scenario.steps.length}
+              isPlaying={isPlaying}
+              onTogglePlay={() => setIsPlaying((prev) => !prev)}
+              onStopPlay={() => setIsPlaying(false)}
+              onPrevStep={() => dispatch({ type: 'PREV_STEP' })}
+              onNextStep={() => dispatch({ type: 'NEXT_STEP' })}
+              onResetStep={() => dispatch({ type: 'RESET_STEP' })}
+            />
 
             <div className="lab-panel p-4 border-red-500/30 bg-red-500/[0.04] space-y-2.5">
               <div className="flex items-center gap-2 text-red-300 font-display font-semibold text-sm">
@@ -662,6 +375,8 @@ export default function MemorySimulator({
             </button>
           </div>
 
+          <MemoryTelemetryBar telemetry={sandboxTelemetry} />
+
           {/* Sandbox Toolbar */}
           <div className="bg-lab-elevated border border-white/[0.08] rounded-xl p-3.5 sm:p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-400">
@@ -703,62 +418,14 @@ export default function MemorySimulator({
           </div>
 
           {/* Sandbox Live Stack vs Heap */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <MemoryRegionPanel
-              title="STACK · MEMORIA ESTÁTICA"
-              accentColor="bg-blue-400"
-              metricsText="2 vars · 8 B"
-              footerText="p1 y p2 ocupan 4 B c/u en Stack"
-            >
-              {['p1', 'p2'].map((varName) => {
-                const addr = sandboxStack[varName];
-                const { variant, statusLabel } = classifySandboxStackItem(
-                  addr,
-                  sandboxHeap
-                );
-                return (
-                  <StackSlotRow
-                    key={varName}
-                    name={varName}
-                    typeLabel="^nodo (4 B)"
-                    value={addr}
-                    variant={variant}
-                    statusLabel={statusLabel}
-                  />
-                );
-              })}
-            </MemoryRegionPanel>
-
-            <MemoryRegionPanel
-              title="HEAP · MEMORIA DINÁMICA"
-              accentColor="bg-emerald-400"
-              metricsText={`${sandboxHeap.length} blq · ${sandboxHeapBytes} B`}
-              extraBadge={
-                sandboxLeaks > 0 ? (
-                  <span className="text-[10px] font-mono tabular-nums font-semibold px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/45">
-                    {sandboxLeaks} {sandboxLeaks === 1 ? 'fuga' : 'fugas'}
-                  </span>
-                ) : null
-              }
-              footerText="Bloques de 256 B reservados dinámicamente"
-            >
-              {sandboxHeap.length === 0 ? (
-                <div className="h-28 flex items-center justify-center text-xs font-mono text-zinc-500 border border-dashed border-white/[0.08] rounded-lg">
-                  Heap vacío · 0 bloques alocados
-                </div>
-              ) : (
-                sandboxHeap.map((h, i) => (
-                  <HeapBlockCard
-                    key={`${h.address}-${i}`}
-                    address={h.address}
-                    size={h.size}
-                    content={h.content}
-                    status={h.status}
-                  />
-                ))
-              )}
-            </MemoryRegionPanel>
-          </div>
+          <MemoryDiagram
+            stack={sandboxStack}
+            heap={sandboxHeap}
+            stackMetricsText="2 vars · 8 B"
+            heapMetricsText={`${sandboxHeap.length} blq · ${sandboxTelemetry.dynamicActiveBytes + sandboxTelemetry.leakedBytes} B`}
+            stackFooter="p1 y p2 ocupan 4 B c/u en Stack"
+            heapFooter="Bloques de 256 B reservados dinámicamente"
+          />
 
           {/* Activity Log Console */}
           <section className="lab-panel overflow-hidden">
