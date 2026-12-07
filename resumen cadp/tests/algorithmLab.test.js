@@ -139,3 +139,53 @@ test('AC2 - Cambiar entre Ver Algoritmo y Practicar Algoritmo conserva selectedA
   state = labReducer(state, { type: 'SELECT_ALGO', algoId: 'no-existe' });
   assert.equal(state.selectedAlgoId, 'corte-de-control');
 });
+
+test('AC1 - Selector segmentado y selector de algoritmos usan sistema visual lab-* sin slate-* ni sombras pesadas', async () => {
+  const { default: AlgorithmLab } = await loadModule();
+  const html = renderLab(AlgorithmLab);
+
+  assert.match(html, /role="group"[^>]*aria-label="Modo del laboratorio"[^>]*class="[^"]*bg-lab-surface[^"]*border-white\/\[0\.08\]/);
+  assert.match(html, /bg-lab-elevated/);
+  assert.match(html, /border-blue-500\/40/);
+  assert.doesNotMatch(html, /\bslate-\d+/);
+  assert.doesNotMatch(html, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+});
+
+test('AC2 - Visor Pascal estilo IDE muestra archivo .pas, Copiar Pascal, gutter tabular-nums y resaltado azul', async () => {
+  const { default: AlgorithmLab } = await loadModule();
+  const htmlDefault = renderLab(AlgorithmLab);
+
+  assert.match(htmlDefault, /lab-panel/);
+  assert.match(htmlDefault, /insertarOrdenado\.pas/);
+  assert.match(htmlDefault, /Código Pascal Canónico/);
+  assert.match(htmlDefault, /Copiar Pascal/);
+  assert.match(htmlDefault, /tabular-nums/);
+  assert.match(htmlDefault, /bg-blue-500\/15/);
+  assert.match(htmlDefault, /border-l-2[^"]*border-blue-500/);
+
+  const htmlBinary = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'busqueda-dicotomica'
+  });
+  assert.match(htmlBinary, /busquedaDicotomica\.pas/);
+});
+
+test('AC3 - Arena visual usa lab-inset + lab-dot-grid y barra de transporte debugger con Paso X de Y en tabular-nums', async () => {
+  const { default: AlgorithmLab } = await loadModule();
+  const html = renderLab(AlgorithmLab);
+
+  assert.match(html, /bg-lab-inset[^"]*lab-dot-grid/);
+  assert.match(html, /Paso Anterior/);
+  assert.match(html, /Reproducir/);
+  assert.match(html, /Paso Siguiente/);
+  assert.match(html, /Reiniciar/);
+  assert.match(html, /font-mono[^"]*tabular-nums[^>]*>Paso 1 de/);
+
+  const htmlVector = renderLab(AlgorithmLab, {
+    initialMode: 'view',
+    initialAlgoId: 'vector-insertar-corrimiento'
+  });
+  assert.match(htmlVector, /insertarEnVector\.pas/);
+  assert.match(htmlVector, /dimL =/);
+  assert.doesNotMatch(htmlVector, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+});
