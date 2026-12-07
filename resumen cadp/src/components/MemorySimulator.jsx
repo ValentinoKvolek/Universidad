@@ -1,5 +1,5 @@
-import React, { useReducer, useState } from 'react';
-import { MEMORY_SCENARIOS } from '../data/memoryData.js';
+import React, { useId, useReducer, useState } from 'react';
+import { GOLD_RULES, MEMORY_SCENARIOS } from '../data/memoryData.js';
 import {
   MEMORY_MODES,
   parseByteSize,
@@ -12,11 +12,13 @@ import MemoryDiagram from './memory/MemoryDiagram.jsx';
 import PascalCodeViewer from './memory/PascalCodeViewer.jsx';
 import FundamentosView from './memory/FundamentosView.jsx';
 import {
+  BookOpen,
   Layers,
   Database,
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  Info,
   RotateCcw,
   Terminal,
   Cpu
@@ -32,6 +34,48 @@ export {
   MemoryDiagram,
   PascalCodeViewer,
   FundamentosView
+};
+
+const MODE_TABS = [
+  { id: MEMORY_MODES.FUNDAMENTALS, label: '1. Fundamentos', icon: BookOpen },
+  {
+    id: MEMORY_MODES.OPERATIONS,
+    label: '2. Operaciones Paso a Paso',
+    icon: Layers
+  },
+  { id: MEMORY_MODES.TRAPS, label: '3. Trampas de Final', icon: AlertTriangle },
+  { id: MEMORY_MODES.SANDBOX, label: '4. Sandbox Libre', icon: Terminal }
+];
+
+const DIAGNOSTIC_TONE_STYLES = {
+  success: {
+    container: 'border-emerald-500/40 bg-emerald-500/10',
+    eyebrow: 'text-emerald-300',
+    title: 'text-emerald-200',
+    iconClass: 'text-emerald-400',
+    icon: CheckCircle2
+  },
+  warning: {
+    container: 'border-amber-500/45 bg-amber-500/10',
+    eyebrow: 'text-amber-300',
+    title: 'text-amber-200',
+    iconClass: 'text-amber-400',
+    icon: AlertTriangle
+  },
+  error: {
+    container: 'border-red-500/50 bg-red-500/10',
+    eyebrow: 'text-red-300',
+    title: 'text-red-200',
+    iconClass: 'text-red-400',
+    icon: AlertOctagon
+  },
+  neutral: {
+    container: 'border-blue-500/40 bg-blue-500/10',
+    eyebrow: 'text-blue-300',
+    title: 'text-blue-200',
+    iconClass: 'text-blue-400',
+    icon: Info
+  }
 };
 
 function getLogToneClass(log) {
@@ -51,6 +95,25 @@ function getLogToneClass(log) {
 }
 
 function SandboxPointerToolbar({ pointerName, accentTextClass, dispatch }) {
+  const inputId = useId();
+  const [draftValue, setDraftValue] = useState(pointerName === 'p1' ? '42' : '99');
+  const otherPointer = pointerName === 'p1' ? 'p2' : 'p1';
+
+  const handleWriteValue = () => {
+    const trimmed = draftValue.trim();
+    const parsedValue =
+      trimmed === ''
+        ? 0
+        : Number.isFinite(Number(trimmed))
+          ? Number(trimmed)
+          : trimmed;
+    dispatch({
+      type: 'SANDBOX_SET_VALUE',
+      varName: pointerName,
+      value: parsedValue
+    });
+  };
+
   return (
     <div className="bg-lab-surface border border-white/[0.08] rounded-lg p-3 space-y-2.5 min-w-0">
       <div className="flex items-center justify-between">
@@ -61,6 +124,7 @@ function SandboxPointerToolbar({ pointerName, accentTextClass, dispatch }) {
           4 B Stack
         </span>
       </div>
+
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -91,13 +155,82 @@ function SandboxPointerToolbar({ pointerName, accentTextClass, dispatch }) {
             dispatch({
               type: 'SANDBOX_ASSIGN',
               targetVar: pointerName,
-              sourceVar: pointerName === 'p1' ? 'p2' : 'p1'
+              sourceVar: otherPointer
             })
           }
           className="px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-blue-500/15 hover:bg-blue-500/25 text-blue-300 border border-blue-500/40 lab-transition lab-focus"
         >
-          {pointerName} := {pointerName === 'p1' ? 'p2' : 'p1'}
+          {pointerName} := {otherPointer}
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/[0.06]">
+        <label
+          htmlFor={inputId}
+          className="text-[11px] font-mono text-zinc-400 shrink-0"
+        >
+          Valor:
+        </label>
+        <input
+          id={inputId}
+          type="text"
+          value={draftValue}
+          onChange={(e) => setDraftValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              handleWriteValue();
+            }
+          }}
+          placeholder="42"
+          aria-label={`Valor para ${pointerName}^`}
+          className="w-20 px-2.5 py-1.5 rounded-lg text-xs font-mono tabular-nums bg-lab-inset border border-white/[0.08] text-zinc-100 placeholder:text-zinc-500 lab-focus"
+        />
+        <button
+          type="button"
+          onClick={handleWriteValue}
+          title={`Escribir valor en ${pointerName}^`}
+          className="px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 lab-transition lab-focus"
+        >
+          {pointerName}^ := valor
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SandboxDiagnosticBanner({ diagnostic }) {
+  const toneKey = DIAGNOSTIC_TONE_STYLES[diagnostic?.tone]
+    ? diagnostic.tone
+    : 'neutral';
+  const style = DIAGNOSTIC_TONE_STYLES[toneKey];
+  const IconComponent = style.icon;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-diagnostic-tone={toneKey}
+      className={`rounded-xl border p-3.5 sm:p-4 flex items-start gap-3 lab-transition ${style.container}`}
+    >
+      <IconComponent
+        className={`w-4 h-4 shrink-0 mt-0.5 ${style.iconClass}`}
+        aria-hidden="true"
+      />
+      <div className="min-w-0 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`text-[10px] font-mono font-semibold uppercase tracking-wider ${style.eyebrow}`}
+          >
+            Diagnóstico Instantáneo
+          </span>
+          <span className={`text-xs sm:text-sm font-semibold ${style.title}`}>
+            {diagnostic?.title}
+          </span>
+        </div>
+        <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed">
+          {diagnostic?.message}
+        </p>
       </div>
     </div>
   );
@@ -122,34 +255,64 @@ export default function MemorySimulator({
     stepIndex,
     sandboxStack,
     sandboxHeap,
-    sandboxLogs
+    sandboxLogs,
+    sandboxDiagnostic
   } = state;
 
+  const isGuidedMode =
+    mode === MEMORY_MODES.OPERATIONS || mode === MEMORY_MODES.TRAPS;
+
+  const levelScenarios = isGuidedMode
+    ? MEMORY_SCENARIOS.filter((s) => s.level === mode)
+    : MEMORY_SCENARIOS;
+
   const scenario =
-    MEMORY_SCENARIOS.find((s) => s.id === selectedScenarioId) ||
+    levelScenarios.find((s) => s.id === selectedScenarioId) ||
+    levelScenarios[0] ||
     MEMORY_SCENARIOS[0];
   const currentStep = scenario.steps[stepIndex] || scenario.steps[0];
 
-  const guidedTelemetry = computeMemoryTelemetry(currentStep);
-  const sandboxTelemetry = computeMemoryTelemetry(state);
+  const guidedTelemetry = isGuidedMode
+    ? computeMemoryTelemetry(currentStep)
+    : null;
+  const sandboxTelemetry =
+    mode === MEMORY_MODES.SANDBOX
+      ? computeMemoryTelemetry(sandboxStack, sandboxHeap)
+      : null;
 
-  const hasStepIssue = currentStep.stack.some(
-    (item) => item.error || item.dangling || item.leak
-  );
   const hasStepError =
     currentStep.stack.some((item) => item.error || item.dangling) ||
     /RTE 204/i.test(
       `${currentStep.label || ''} ${currentStep.explanation || currentStep.desc || ''}`
     );
+  const hasStepIssue =
+    hasStepError ||
+    currentStep.stack.some((item) => item.leak) ||
+    (currentStep.heap || []).some(
+      (h) => h.status === 'LEAK' || h.status === 'LIBERADO'
+    );
 
-  const isGuidedMode =
-    mode === MEMORY_MODES.OPERATIONS || mode === MEMORY_MODES.TRAPS;
+  const calloutBorderClass = hasStepError
+    ? 'border-l-red-500'
+    : hasStepIssue
+      ? 'border-l-amber-500'
+      : 'border-l-blue-500';
+  const calloutTitleClass = hasStepError
+    ? 'text-red-300'
+    : hasStepIssue
+      ? 'text-amber-300'
+      : 'text-blue-300';
+  const whatChangedBadgeClass = hasStepError
+    ? 'bg-red-500/15 text-red-300 border-red-500/40'
+    : hasStepIssue
+      ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+      : 'bg-blue-500/15 text-blue-300 border-blue-500/40';
 
   return (
     <div className="space-y-5">
-      {/* Header & Mode Selector */}
+      {/* Header & 4-Level Segmented Mode Selector */}
       <div className="lab-panel p-4 sm:p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col gap-4">
           <div className="min-w-0">
             <h2 className="font-display text-lg sm:text-xl font-semibold text-zinc-100 tracking-tight">
               Simulador Visual Stack (Estática) vs Heap (Dinámica)
@@ -167,59 +330,43 @@ export default function MemorySimulator({
           <div
             role="group"
             aria-label="Modo del simulador de memoria"
-            className="grid grid-cols-2 sm:inline-flex p-1 bg-lab-surface border border-white/[0.08] rounded-xl gap-1 w-full sm:w-auto shrink-0 self-start lg:self-auto"
+            className="grid grid-cols-2 lg:inline-flex p-1 bg-lab-surface border border-white/[0.08] rounded-xl gap-1 w-full lg:w-auto self-start"
           >
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.OPERATIONS });
-              }}
-              aria-pressed={isGuidedMode}
-              className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-2 ${
-                isGuidedMode
-                  ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100 shadow-lab-highlight'
-                  : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
-              }`}
-            >
-              <Layers
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  isGuidedMode ? 'text-blue-400' : 'text-zinc-500'
-                }`}
-                aria-hidden="true"
-              />
-              <span>Casos de Examen Real</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setIsPlaying(false);
-                dispatch({ type: 'SET_MODE', mode: MEMORY_MODES.SANDBOX });
-              }}
-              aria-pressed={mode === MEMORY_MODES.SANDBOX}
-              className={`px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-2 ${
-                mode === MEMORY_MODES.SANDBOX
-                  ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100 shadow-lab-highlight'
-                  : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
-              }`}
-            >
-              <Terminal
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  mode === MEMORY_MODES.SANDBOX
-                    ? 'text-blue-400'
-                    : 'text-zinc-500'
-                }`}
-                aria-hidden="true"
-              />
-              <span>Laboratorio Libre (Sandbox)</span>
-            </button>
+            {MODE_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const isSelected = mode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    dispatch({ type: 'SET_MODE', mode: tab.id });
+                  }}
+                  aria-pressed={isSelected}
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium lab-transition lab-focus flex items-center justify-center gap-1.5 min-w-0 text-center ${
+                    isSelected
+                      ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100 shadow-lab-highlight'
+                      : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                  }`}
+                >
+                  <Icon
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      isSelected ? 'text-blue-400' : 'text-zinc-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {isGuidedMode && (
           <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-white/[0.08]">
-            {MEMORY_SCENARIOS.map((s) => {
-              const isSelected = selectedScenarioId === s.id;
+            {levelScenarios.map((s) => {
+              const isSelected = scenario.id === s.id;
 
               return (
                 <button
@@ -256,7 +403,7 @@ export default function MemorySimulator({
           }}
         />
       ) : isGuidedMode ? (
-        /* Guided Scenarios Mode */
+        /* Guided Scenarios Mode (Nivel 2: Operaciones & Nivel 3: Trampas) */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* Inspector: Stack vs Heap (8 cols) */}
           <div className="lg:col-span-8 lab-panel p-4 sm:p-5 space-y-5 min-w-0">
@@ -280,18 +427,20 @@ export default function MemorySimulator({
             <MemoryDiagram
               stack={currentStep.stack}
               heap={currentStep.heap}
-              inspectorFocus={inspectorFocus}
             />
 
-            {/* Step Explanation Callout */}
+            {/* Step Explanation Callout with whatChanged badge */}
             <div
-              className={`lab-inset p-4 flex items-start gap-3 border-l-2 ${
-                hasStepIssue ? 'border-l-red-500' : 'border-l-blue-500'
-              }`}
+              className={`lab-inset p-4 flex items-start gap-3 border-l-2 ${calloutBorderClass}`}
             >
-              {hasStepIssue ? (
-                <AlertTriangle
+              {hasStepError ? (
+                <AlertOctagon
                   className="w-4 h-4 text-red-400 shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+              ) : hasStepIssue ? (
+                <AlertTriangle
+                  className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
                   aria-hidden="true"
                 />
               ) : (
@@ -300,15 +449,23 @@ export default function MemorySimulator({
                   aria-hidden="true"
                 />
               )}
-              <div className="min-w-0">
-                <h4
-                  className={`text-xs font-semibold uppercase tracking-wider font-mono ${
-                    hasStepIssue ? 'text-red-300' : 'text-blue-300'
-                  }`}
-                >
-                  {currentStep.label}
-                </h4>
-                <p className="text-zinc-200 text-xs sm:text-sm mt-1 whitespace-pre-line leading-relaxed">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4
+                    className={`text-xs font-semibold uppercase tracking-wider font-mono ${calloutTitleClass}`}
+                  >
+                    {currentStep.label}
+                  </h4>
+                  {currentStep.whatChanged && (
+                    <span
+                      data-what-changed="true"
+                      className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-mono font-semibold tabular-nums ${whatChangedBadgeClass}`}
+                    >
+                      {currentStep.whatChanged}
+                    </span>
+                  )}
+                </div>
+                <p className="text-zinc-200 text-xs sm:text-sm whitespace-pre-line leading-relaxed">
                   {currentStep.explanation || currentStep.desc}
                 </p>
               </div>
@@ -337,38 +494,20 @@ export default function MemorySimulator({
                 <span>Las 3 Reglas de Oro de Cátedra:</span>
               </div>
               <ul className="text-xs text-zinc-300 space-y-2 list-disc pl-4 leading-relaxed">
-                <li>
-                  <strong className="font-mono text-emerald-300">new(p)</strong>{' '}
-                  reserva en Heap. Si luego hacés{' '}
-                  <strong className="font-mono text-amber-300">p := nil</strong>,
-                  el bloque queda ocupado sin referencia:{' '}
-                  <span className="text-red-300 font-medium underline">
-                    Fuga de Memoria
-                  </span>
-                  .
-                </li>
-                <li>
-                  <strong className="font-mono text-red-300">dispose(p)</strong>{' '}
-                  libera el bloque en Heap, pero{' '}
-                  <strong className="text-zinc-100">p sigue en el Stack</strong>{' '}
-                  (<span className="font-mono tabular-nums">4 B</span>) como puntero colgante.
-                </li>
-                <li>
-                  Ejecutar{' '}
-                  <strong className="font-mono text-red-300">dispose()</strong>{' '}
-                  sobre <span className="font-mono text-amber-300">nil</span> o
-                  dirección liberada dispara{' '}
-                  <span className="font-mono font-semibold text-red-300">
-                    RTE 204
-                  </span>
-                  .
-                </li>
+                {GOLD_RULES.map((rule) => (
+                  <li key={rule.id}>
+                    <strong className="font-mono text-amber-300">
+                      {rule.keyword}
+                    </strong>
+                    : {rule.summary}
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
         </div>
       ) : (
-        /* Interactive Sandbox Mode */
+        /* Nivel 4: Interactive Sandbox Mode */
         <div className="lab-panel p-4 sm:p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/[0.08]">
             <div className="min-w-0">
@@ -385,10 +524,11 @@ export default function MemorySimulator({
             <button
               type="button"
               onClick={() => dispatch({ type: 'SANDBOX_RESET' })}
+              aria-label="Reiniciar Sandbox"
               className="px-3 py-1.5 text-xs font-medium bg-lab-elevated hover:bg-white/[0.06] text-zinc-200 border border-white/[0.08] hover:border-white/[0.15] rounded-lg flex items-center gap-1.5 lab-transition lab-focus shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-              <span>Reiniciar Sandbox</span>
+              <span>Reiniciar</span>
             </button>
           </div>
 
@@ -434,6 +574,9 @@ export default function MemorySimulator({
             </div>
           </div>
 
+          {/* Banner de Diagnóstico Instantáneo */}
+          <SandboxDiagnosticBanner diagnostic={sandboxDiagnostic} />
+
           {/* Sandbox Live Stack vs Heap */}
           <MemoryDiagram
             stack={sandboxStack}
@@ -457,7 +600,7 @@ export default function MemorySimulator({
             <div className="bg-lab-inset p-3 max-h-44 overflow-y-auto space-y-1 font-mono text-xs">
               {sandboxLogs.map((log, i) => (
                 <div
-                  key={i}
+                  key={sandboxLogs.length - i}
                   className={`flex items-start gap-2.5 border-l-2 pl-2.5 py-1 rounded-r ${getLogToneClass(
                     log
                   )}`}
