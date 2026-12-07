@@ -824,3 +824,474 @@ test('TASK-003 AC4: SELECT_ALGO preserva intactos borrador, selección e histori
   assert.deepEqual(state.historyByAlgo[algoB], algoBHistorySnapshot);
   assert.equal(state.draftsByAlgo[algoB], algoBDraftSnapshot);
 });
+
+function findReactElements(node, predicate, acc = []) {
+  if (!node || typeof node !== 'object') {
+    return acc;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      findReactElements(item, predicate, acc);
+    }
+    return acc;
+  }
+  if (predicate(node)) {
+    acc.push(node);
+  }
+  if (node.props && node.props.children) {
+    findReactElements(node.props.children, predicate, acc);
+  }
+  return acc;
+}
+
+test('TASK-004 AC1: PascalCodeEditor delega Tab y Shift+Tab en applyTabIndent preservando selección y actualizando código', async () => {
+  const {
+    PascalCodeEditor,
+    handlePascalEditorKeyDown,
+    restoreTextareaSelection
+  } = await loadModule();
+
+  assert.equal(typeof PascalCodeEditor, 'function');
+  assert.equal(typeof handlePascalEditorKeyDown, 'function');
+  assert.equal(typeof restoreTextareaSelection, 'function');
+
+  // 1) Tab con selección multilínea delega en applyTabIndent(..., false) y no borra el texto seleccionado
+  const multiLineCode = 'begin\nx := 1;\ny := 2;\nend;';
+  const selStart = 6; // inicio de 'x := 1;'
+  const selEnd = 21; // final de 'y := 2;'
+  const changes = [];
+  let prevented = 0;
+
+  const nextSelTab = handlePascalEditorKeyDown(
+    {
+      key: 'Tab',
+      shiftKey: false,
+      currentTarget: { selectionStart: selStart, selectionEnd: selEnd },
+      preventDefault: () => {
+        prevented += 1;
+      }
+    },
+    {
+      code: multiLineCode,
+      onChange: (nextCode, nextStart, nextEnd) => {
+        changes.push({ nextCode, nextStart, nextEnd });
+      }
+    }
+  );
+
+  assert.equal(prevented, 1);
+  assert.equal(changes.length, 1);
+  assert.equal(changes[0].nextCode, 'begin\n  x := 1;\n  y := 2;\nend;');
+  assert.equal(changes[0].nextStart, 6);
+  assert.equal(changes[0].nextEnd, 25);
+  assert.deepEqual(nextSelTab, { start: 6, end: 25 });
+
+  // 2) Tab sin selección (cursor colapsado) inserta 2 espacios y avanza el cursor +2
+  const collapsedChanges = [];
+  let collapsedPrevented = 0;
+  const nextSelCollapsed = handlePascalEditorKeyDown(
+    {
+      key: 'Tab',
+      shiftKey: false,
+      currentTarget: { selectionStart: 6, selectionEnd: 6 },
+      preventDefault: () => {
+        collapsedPrevented += 1;
+      }
+    },
+    {
+      code: multiLineCode,
+      onChange: (nextCode, nextStart, nextEnd) => {
+        collapsedChanges.push({ nextCode, nextStart, nextEnd });
+      }
+    }
+  );
+
+  assert.equal(collapsedPrevented, 1);
+  assert.equal(collapsedChanges[0].nextCode, 'begin\n  x := 1;\ny := 2;\nend;');
+  assert.equal(collapsedChanges[0].nextStart, 8);
+  assert.equal(collapsedChanges[0].nextEnd, 8);
+  assert.deepEqual(nextSelCollapsed, { start: 8, end: 8 });
+
+  // 3) Shift+Tab delega en applyTabIndent(..., true) y desindenta preservando rango relativo
+  const shiftChanges = [];
+  let shiftPrevented = 0;
+  const nextSelShift = handlePascalEditorKeyDown(
+    {
+      key: 'Tab',
+      shiftKey: true,
+      currentTarget: { selectionStart: 6, selectionEnd: 25 },
+      preventDefault: () => {
+        shiftPrevented += 1;
+      }
+    },
+    {
+      code: changes[0].nextCode,
+      onChange: (nextCode, nextStart, nextEnd) => {
+        shiftChanges.push({ nextCode, nextStart, nextEnd });
+      }
+    }
+  );
+
+  assert.equal(shiftPrevented, 1);
+  assert.equal(shiftChanges[0].nextCode, multiLineCode);
+  assert.equal(shiftChanges[0].nextStart, 6);
+  assert.equal(shiftChanges[0].nextEnd, 21);
+  assert.deepEqual(nextSelShift, { start: 6, end: 21 });
+
+  // 4) restoreTextareaSelection aplica y clampa setSelectionRange en el DOM del textarea
+  let appliedRange = null;
+  const fakeTextarea = {
+    value: changes[0].nextCode,
+    selectionStart: changes[0].nextCode.length,
+    selectionEnd: changes[0].nextCode.length,
+    setSelectionRange(s, e) {
+      appliedRange = [s, e];
+      this.selectionStart = s;
+      this.selectionEnd = e;
+    }
+  };
+  restoreTextareaSelection(fakeTextarea, 6, 25);
+  assert.deepEqual(appliedRange, [6, 25]);
+  assert.equal(fakeTextarea.selectionStart, 6);
+  assert.equal(fakeTextarea.selectionEnd, 25);
+
+  // Rangos invertidos se normalizan a [min, max]
+  restoreTextareaSelection(fakeTextarea, 25, 6);
+  assert.equal(fakeTextarea.selectionStart, 6);
+  assert.equal(fakeTextarea.selectionEnd, 25);
+  restoreTextareaSelection(fakeTextarea, 22, 4);
+  assert.deepEqual(appliedRange, [4, 22]);
+
+  // 5) Shift+Tab sin indentación previene foco pero NO llama a onChange
+  const noOpChanges = [];
+  let noOpPrevented = 0;
+  const noOpSel = handlePascalEditorKeyDown(
+    {
+      key: 'Tab',
+      shiftKey: true,
+      currentTarget: { selectionStart: 0, selectionEnd: 5 },
+      preventDefault: () => {
+        noOpPrevented += 1;
+      }
+    },
+    {
+      code: multiLineCode,
+      onChange: (nextCode, nextStart, nextEnd) => {
+        noOpChanges.push({ nextCode, nextStart, nextEnd });
+      }
+    }
+  );
+  assert.equal(noOpPrevented, 1);
+  assert.equal(noOpChanges.length, 0);
+  assert.equal(noOpSel, null);
+
+  // 6) Ctrl+Tab, Meta+Tab y Alt+Tab NO ejecutan preventDefault ni modifican el código
+  for (const mod of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { ctrlKey: true, shiftKey: true }]) {
+    let modPrevented = 0;
+    const modChanges = [];
+    const modRes = handlePascalEditorKeyDown(
+      {
+        key: 'Tab',
+        ...mod,
+        currentTarget: { selectionStart: 0, selectionEnd: 5 },
+        preventDefault: () => {
+          modPrevented += 1;
+        }
+      },
+      {
+        code: multiLineCode,
+        onChange: (nextCode, nextStart, nextEnd) => {
+          modChanges.push({ nextCode, nextStart, nextEnd });
+        }
+      }
+    );
+    assert.equal(modPrevented, 0);
+    assert.equal(modChanges.length, 0);
+    assert.equal(modRes, null);
+  }
+});
+
+test('TASK-004 AC2: Atajos Ctrl/Cmd+Z, Ctrl+Y, Ctrl/Cmd+Shift+Z ejecutan preventDefault y disparan UNDO_CODE/REDO_CODE restaurando código y selección', async () => {
+  const {
+    PracticeView,
+    PascalCodeEditor,
+    createInitialPracticeState,
+    practiceReducer,
+    handlePascalEditorKeyDown
+  } = await loadModule();
+
+  const algoId = 'insertar-ordenado';
+  let state = createInitialPracticeState(algoId, []);
+  const dispatched = [];
+  const dispatch = (action) => {
+    dispatched.push(action);
+    state = practiceReducer(state, action);
+  };
+
+  // Montar árbol de PracticeView para obtener props reales de PascalCodeEditor
+  let tree = PracticeView({
+    state,
+    activeAlgoId: algoId,
+    dispatch,
+    onRunSimulate: () => {}
+  });
+  let editorEl = findReactElements(tree, (el) => el.type === PascalCodeEditor)[0];
+  assert.ok(editorEl, 'PracticeView debe renderizar PascalCodeEditor');
+  assert.equal(editorEl.props.canUndo, false);
+  assert.equal(editorEl.props.canRedo, false);
+
+  // Simular Tab sobre la primera línea en PracticeView -> actualiza código y selección via UPDATE_CODE
+  const initialCode = editorEl.props.code;
+  handlePascalEditorKeyDown(
+    {
+      key: 'Tab',
+      shiftKey: false,
+      currentTarget: { selectionStart: 0, selectionEnd: 10 },
+      preventDefault: () => {}
+    },
+    editorEl.props
+  );
+
+  assert.equal(dispatched.at(-1)?.type, 'UPDATE_CODE');
+  assert.equal(state.draftsByAlgo[algoId].startsWith('  '), true);
+  assert.equal(state.selectionByAlgo[algoId].selectionStart, 0);
+  assert.ok(state.selectionByAlgo[algoId].selectionEnd > 10);
+  const afterTabCode = state.draftsByAlgo[algoId];
+  const afterTabSel = { ...state.selectionByAlgo[algoId] };
+
+  // Re-render PracticeView y probar atajos Undo (Ctrl+Z y Cmd+Z) y Redo (Ctrl+Y, Ctrl+Shift+Z, Cmd+Shift+Z)
+  const shortcutCases = [
+    { label: 'Ctrl+Z', event: { key: 'z', ctrlKey: true }, expectedAction: 'UNDO_CODE' },
+    { label: 'Ctrl+Y', event: { key: 'y', ctrlKey: true }, expectedAction: 'REDO_CODE' },
+    { label: 'Cmd+Z', event: { key: 'Z', metaKey: true }, expectedAction: 'UNDO_CODE' },
+    {
+      label: 'Ctrl+Shift+Z',
+      event: { key: 'Z', ctrlKey: true, shiftKey: true },
+      expectedAction: 'REDO_CODE'
+    },
+    {
+      label: 'Cmd+Shift+Z',
+      event: { key: 'z', metaKey: true, shiftKey: true },
+      expectedAction: 'REDO_CODE'
+    }
+  ];
+
+  for (const { label, event, expectedAction } of shortcutCases) {
+    tree = PracticeView({
+      state,
+      activeAlgoId: algoId,
+      dispatch,
+      onRunSimulate: () => {}
+    });
+    editorEl = findReactElements(tree, (el) => el.type === PascalCodeEditor)[0];
+
+    let preventCount = 0;
+    handlePascalEditorKeyDown(
+      {
+        ...event,
+        preventDefault: () => {
+          preventCount += 1;
+        }
+      },
+      editorEl.props
+    );
+
+    assert.equal(preventCount, 1, `${label} debe ejecutar e.preventDefault()`);
+    assert.equal(
+      dispatched.at(-1)?.type,
+      expectedAction,
+      `${label} debe disparar ${expectedAction}`
+    );
+
+    if (expectedAction === 'UNDO_CODE') {
+      assert.equal(state.draftsByAlgo[algoId], initialCode);
+      assert.deepEqual(state.selectionByAlgo[algoId], { selectionStart: 0, selectionEnd: 0 });
+    } else {
+      assert.equal(state.draftsByAlgo[algoId], afterTabCode);
+      assert.deepEqual(state.selectionByAlgo[algoId], afterTabSel);
+    }
+  }
+
+  // Verificar que Alt+Ctrl+Z y Cmd+Y NO interceptan ni previenen el evento
+  for (const ignoredEvent of [
+    { key: 'z', ctrlKey: true, altKey: true },
+    { key: 'y', metaKey: true },
+    { key: 'y', ctrlKey: true, metaKey: true }
+  ]) {
+    let ignoredPrevented = 0;
+    const prevLen = dispatched.length;
+    handlePascalEditorKeyDown(
+      {
+        ...ignoredEvent,
+        preventDefault: () => {
+          ignoredPrevented += 1;
+        }
+      },
+      editorEl.props
+    );
+    assert.equal(ignoredPrevented, 0);
+    assert.equal(dispatched.length, prevLen);
+  }
+
+  // Verificar que Shift+Tab sin efecto no agrega snapshots duplicados ni destruye la rama de REDO_CODE
+  // Dejar estado con 1 paso de Undo y 1 paso de Redo (canRedo === true)
+  handlePascalEditorKeyDown(
+    { key: 'z', ctrlKey: true, preventDefault: () => {} },
+    editorEl.props
+  );
+  tree = PracticeView({
+    state,
+    activeAlgoId: algoId,
+    dispatch,
+    onRunSimulate: () => {}
+  });
+  editorEl = findReactElements(tree, (el) => el.type === PascalCodeEditor)[0];
+  assert.equal(editorEl.props.canUndo, false);
+  assert.equal(editorEl.props.canRedo, true);
+
+  const historySnapshotBeforeNoOp = structuredClone(state.historyByAlgo[algoId]);
+  const dispatchLenBeforeNoOp = dispatched.length;
+  let noOpShiftPrevented = 0;
+  handlePascalEditorKeyDown(
+    {
+      key: 'Tab',
+      shiftKey: true,
+      currentTarget: { selectionStart: 0, selectionEnd: 5 },
+      preventDefault: () => {
+        noOpShiftPrevented += 1;
+      }
+    },
+    editorEl.props
+  );
+  assert.equal(noOpShiftPrevented, 1);
+  assert.equal(dispatched.length, dispatchLenBeforeNoOp);
+  assert.deepEqual(state.historyByAlgo[algoId], historySnapshotBeforeNoOp);
+
+  tree = PracticeView({
+    state,
+    activeAlgoId: algoId,
+    dispatch,
+    onRunSimulate: () => {}
+  });
+  editorEl = findReactElements(tree, (el) => el.type === PascalCodeEditor)[0];
+  assert.equal(editorEl.props.canUndo, false);
+  assert.equal(editorEl.props.canRedo, true);
+});
+
+test('TASK-004 AC3: Barra de PascalCodeEditor muestra botones discretos Deshacer y Rehacer con aria-label, title, disabled y estética lab-*', async () => {
+  const {
+    PracticeView,
+    PascalCodeEditor,
+    createInitialPracticeState,
+    practiceReducer
+  } = await loadModule();
+
+  const algoId = 'insertar-ordenado';
+  let state = createInitialPracticeState(algoId, []);
+
+  // Estado inicial: ambos Deshacer y Rehacer deshabilitados
+  const htmlInitial = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: algoId,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+
+  const undoInitialMatch = htmlInitial.match(/<button[^>]*aria-label="Deshacer"[^>]*>/);
+  const redoInitialMatch = htmlInitial.match(/<button[^>]*aria-label="Rehacer"[^>]*>/);
+  assert.ok(undoInitialMatch, 'Debe renderizar botón Deshacer');
+  assert.ok(redoInitialMatch, 'Debe renderizar botón Rehacer');
+  assert.match(undoInitialMatch[0], /\btitle="[^"]+"/);
+  assert.match(redoInitialMatch[0], /\btitle="[^"]+"/);
+  assert.match(undoInitialMatch[0], /\sdisabled=""/);
+  assert.match(redoInitialMatch[0], /\sdisabled=""/);
+  assert.doesNotMatch(htmlInitial, /\bslate-\d+/);
+  assert.doesNotMatch(htmlInitial, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+
+  // Tras 2 ediciones: Deshacer habilitado y Rehacer deshabilitado
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId,
+    code: 'procedure p1; begin end;',
+    selectionStart: 5,
+    selectionEnd: 5
+  });
+  state = practiceReducer(state, {
+    type: 'UPDATE_CODE',
+    algoId,
+    code: 'procedure p2; begin end;',
+    selectionStart: 12,
+    selectionEnd: 12
+  });
+
+  const htmlAfterEdit = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: algoId,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  const undoMatchEdit = htmlAfterEdit.match(/<button[^>]*aria-label="Deshacer"[^>]*>/);
+  const redoMatchEdit = htmlAfterEdit.match(/<button[^>]*aria-label="Rehacer"[^>]*>/);
+  assert.ok(undoMatchEdit, 'Debe renderizar botón Deshacer');
+  assert.ok(redoMatchEdit, 'Debe renderizar botón Rehacer');
+  assert.doesNotMatch(undoMatchEdit[0], /\sdisabled=""/);
+  assert.match(redoMatchEdit[0], /\sdisabled=""/);
+
+  // Tras 1 UNDO_CODE: ambos Deshacer y Rehacer habilitados
+  state = practiceReducer(state, { type: 'UNDO_CODE', algoId });
+  const htmlMiddle = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: algoId,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  const undoMatchMid = htmlMiddle.match(/<button[^>]*aria-label="Deshacer"[^>]*>/);
+  const redoMatchMid = htmlMiddle.match(/<button[^>]*aria-label="Rehacer"[^>]*>/);
+  assert.doesNotMatch(undoMatchMid[0], /\sdisabled=""/);
+  assert.doesNotMatch(redoMatchMid[0], /\sdisabled=""/);
+
+  // Tras 2do UNDO_CODE (inicio del stack): Deshacer deshabilitado y Rehacer habilitado
+  state = practiceReducer(state, { type: 'UNDO_CODE', algoId });
+  const htmlAtStart = renderPractice(PracticeView, {
+    state,
+    activeAlgoId: algoId,
+    dispatch: () => {},
+    onRunSimulate: () => {}
+  });
+  const undoMatchStart = htmlAtStart.match(/<button[^>]*aria-label="Deshacer"[^>]*>/);
+  const redoMatchStart = htmlAtStart.match(/<button[^>]*aria-label="Rehacer"[^>]*>/);
+  assert.match(undoMatchStart[0], /\sdisabled=""/);
+  assert.doesNotMatch(redoMatchStart[0], /\sdisabled=""/);
+
+  // Verificar props onUndo/onRedo de PracticeView hacia PascalCodeEditor y clases lab-*
+  const dispatched = [];
+  const tree = PracticeView({
+    state,
+    activeAlgoId: algoId,
+    dispatch: (action) => dispatched.push(action),
+    onRunSimulate: () => {}
+  });
+  const editorEl = findReactElements(tree, (el) => el.type === PascalCodeEditor)[0];
+  assert.ok(editorEl);
+  editorEl.props.onUndo();
+  editorEl.props.onRedo();
+  assert.deepEqual(dispatched, [
+    { type: 'UNDO_CODE', algoId },
+    { type: 'REDO_CODE', algoId }
+  ]);
+
+  const editorMarkup = renderPractice(PascalCodeEditor, {
+    code: 'begin end;',
+    fileName: 'test.pas',
+    canUndo: true,
+    canRedo: true,
+    onChange: () => {},
+    onUndo: () => {},
+    onRedo: () => {},
+    onRunSimulate: () => {}
+  });
+  assert.match(editorMarkup, /bg-lab-surface/);
+  assert.match(editorMarkup, /lab-focus/);
+  assert.doesNotMatch(editorMarkup, /\bslate-\d+/);
+  assert.doesNotMatch(editorMarkup, /\bshadow-(?:md|lg|xl|2xl|inner)\b/);
+});

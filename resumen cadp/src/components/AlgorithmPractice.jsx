@@ -1,10 +1,12 @@
-import React, { useEffect, useReducer, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useReducer, useRef } from 'react';
 import {
   Play,
   Pause,
   SkipBack,
   SkipForward,
   RotateCcw,
+  Undo2,
+  Redo2,
   CheckCircle2,
   XCircle,
   AlertTriangle,
@@ -22,6 +24,9 @@ import {
 } from '../data/practiceChallenges.js';
 import PracticeVisualArena from './PracticeVisualArena.jsx';
 import {
+  applyTabIndent,
+  canRedoHistory,
+  canUndoHistory,
   createEditorHistory,
   pushHistorySnapshot,
   undoHistory,
@@ -628,12 +633,136 @@ function renderInlineCodeText(text) {
   });
 }
 
-function PascalCodeEditor({ code, fileName, activeLine, errorLine, onChange, onRunSimulate }) {
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+
+/**
+ * Restaura de forma segura la posición de cursor/selección en un textarea controlado.
+ * @param {HTMLTextAreaElement | null} textarea
+ * @param {number} selectionStart
+ * @param {number} selectionEnd
+ */
+export function restoreTextareaSelection(textarea, selectionStart, selectionEnd) {
+  if (!textarea) {
+    return;
+  }
+  const maxLen = typeof textarea.value === 'string' ? textarea.value.length : 0;
+  const rawStart = Number.isFinite(selectionStart) ? Math.trunc(selectionStart) : 0;
+  const rawEnd = Number.isFinite(selectionEnd) ? Math.trunc(selectionEnd) : rawStart;
+  const clampedStart = Math.max(0, Math.min(maxLen, rawStart));
+  const clampedEnd = Math.max(0, Math.min(maxLen, rawEnd));
+  const start = Math.min(clampedStart, clampedEnd);
+  const end = Math.max(clampedStart, clampedEnd);
+
+  if (textarea.selectionStart === start && textarea.selectionEnd === end) {
+    return;
+  }
+
+  if (typeof textarea.setSelectionRange === 'function') {
+    textarea.setSelectionRange(start, end);
+  } else {
+    textarea.selectionStart = start;
+    textarea.selectionEnd = end;
+  }
+}
+
+/**
+ * Maneja atajos de teclado del editor Pascal (`Tab`, `Shift+Tab`, `Undo`, `Redo`).
+ * @param {KeyboardEvent | Object} e
+ * @param {Object} handlers
+ * @returns {{ start: number, end: number } | null}
+ */
+export function handlePascalEditorKeyDown(
+  e,
+  { code, selectionStart = 0, selectionEnd, onChange, onUndo, onRedo }
+) {
+  if (!e) {
+    return null;
+  }
+
+  if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault?.();
+    const target = e.currentTarget || e.target;
+    const start = Number.isInteger(target?.selectionStart)
+      ? target.selectionStart
+      : selectionStart;
+    const end = Number.isInteger(target?.selectionEnd)
+      ? target.selectionEnd
+      : (selectionEnd ?? start);
+    const { nextCode, nextStart, nextEnd } = applyTabIndent(
+      code,
+      start,
+      end,
+      Boolean(e.shiftKey)
+    );
+    if (nextCode === code && nextStart === start && nextEnd === end) {
+      return null;
+    }
+    if (typeof onChange === 'function') {
+      onChange(nextCode, nextStart, nextEnd);
+    }
+    return { start: nextStart, end: nextEnd };
+  }
+
+  const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault?.();
+      if (typeof onUndo === 'function') {
+        onUndo();
+      }
+      return null;
+    }
+    if ((e.ctrlKey && !e.metaKey && key === 'y' && !e.shiftKey) || (key === 'z' && e.shiftKey)) {
+      e.preventDefault?.();
+      if (typeof onRedo === 'function') {
+        onRedo();
+      }
+      return null;
+    }
+  }
+
+  return null;
+}
+
+export function PascalCodeEditor({
+  code,
+  fileName,
+  activeLine,
+  errorLine,
+  selectionStart,
+  selectionEnd,
+  historyIndex,
+  canUndo = false,
+  canRedo = false,
+  onChange,
+  onUndo,
+  onRedo,
+  onRunSimulate
+}) {
   const gutterRef = useRef(null);
   const highlightRef = useRef(null);
   const textareaRef = useRef(null);
+  const pendingSelectionRef = useRef(null);
 
   const lines = code.split('\n');
+
+  useIsomorphicLayoutEffect(() => {
+    const hasExplicitSelection =
+      Number.isInteger(selectionStart) || Number.isInteger(selectionEnd);
+    const targetSelection =
+      pendingSelectionRef.current ??
+      (hasExplicitSelection
+        ? {
+            start: selectionStart ?? 0,
+            end: selectionEnd ?? selectionStart ?? 0
+          }
+        : null);
+    pendingSelectionRef.current = null;
+
+    if (targetSelection && textareaRef.current) {
+      restoreTextareaSelection(textareaRef.current, targetSelection.start, targetSelection.end);
+    }
+  }, [code, selectionStart, selectionEnd, historyIndex]);
 
   const syncScroll = (target) => {
     if (gutterRef.current) {
@@ -646,22 +775,16 @@ function PascalCodeEditor({ code, fileName, activeLine, errorLine, onChange, onR
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Tab' && !e.shiftKey) {
-      e.preventDefault();
-      const target = e.currentTarget;
-      const start = target.selectionStart ?? 0;
-      const end = target.selectionEnd ?? start;
-      const nextCode = `${code.slice(0, start)}  ${code.slice(end)}`;
-      onChange(nextCode);
-
-      if (typeof requestAnimationFrame === 'function') {
-        requestAnimationFrame(() => {
-          if (textareaRef.current) {
-            textareaRef.current.selectionStart = start + 2;
-            textareaRef.current.selectionEnd = start + 2;
-          }
-        });
-      }
+    const nextSelection = handlePascalEditorKeyDown(e, {
+      code,
+      selectionStart,
+      selectionEnd,
+      onChange,
+      onUndo,
+      onRedo
+    });
+    if (nextSelection) {
+      pendingSelectionRef.current = nextSelection;
     }
   };
 
@@ -675,9 +798,33 @@ function PascalCodeEditor({ code, fileName, activeLine, errorLine, onChange, onR
             {fileName}
           </span>
         </div>
-        <span className="text-[11px] font-mono tabular-nums text-zinc-400 shrink-0">
-          {lines.length} líneas · Tab = 2 espacios
-        </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1" role="group" aria-label="Historial del editor">
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="Deshacer"
+              title="Deshacer (Ctrl+Z)"
+              className="p-1.5 rounded-md bg-lab-surface hover:bg-lab-inset disabled:opacity-40 disabled:hover:bg-lab-surface disabled:hover:border-white/[0.08] disabled:hover:text-zinc-300 disabled:cursor-not-allowed text-zinc-300 hover:text-zinc-100 border border-white/[0.08] hover:border-white/[0.15] lab-transition lab-focus inline-flex items-center justify-center"
+            >
+              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              aria-label="Rehacer"
+              title="Rehacer (Ctrl+Y / Ctrl+Shift+Z)"
+              className="p-1.5 rounded-md bg-lab-surface hover:bg-lab-inset disabled:opacity-40 disabled:hover:bg-lab-surface disabled:hover:border-white/[0.08] disabled:hover:text-zinc-300 disabled:cursor-not-allowed text-zinc-300 hover:text-zinc-100 border border-white/[0.08] hover:border-white/[0.15] lab-transition lab-focus inline-flex items-center justify-center"
+            >
+              <Redo2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <span className="text-[11px] font-mono tabular-nums text-zinc-400 hidden sm:inline">
+            {lines.length} líneas · Tab = 2 espacios
+          </span>
+        </div>
       </div>
 
       {/* Editor surface with synchronized line numbers and active/error line highlight */}
@@ -740,7 +887,13 @@ function PascalCodeEditor({ code, fileName, activeLine, errorLine, onChange, onR
           <textarea
             ref={textareaRef}
             value={code}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) =>
+              onChange?.(
+                e.currentTarget.value,
+                e.currentTarget.selectionStart,
+                e.currentTarget.selectionEnd
+              )
+            }
             onScroll={(e) => syncScroll(e.currentTarget)}
             onKeyDown={handleKeyDown}
             wrap="off"
@@ -999,6 +1152,14 @@ export function PracticeView({
     ? state.categoryFilter
     : 'Todos';
   const filteredChallenges = filterPracticeChallenges(activeCategory);
+  const algoHistory = state.historyByAlgo?.[challenge.id] || null;
+  const selection = state.selectionByAlgo?.[challenge.id] || {
+    selectionStart: 0,
+    selectionEnd: 0
+  };
+  const canUndo = canUndoHistory(algoHistory);
+  const canRedo = canRedoHistory(algoHistory);
+  const historyIndex = Number.isInteger(algoHistory?.index) ? algoHistory.index : 0;
 
   return (
     <div className="space-y-5">
@@ -1184,9 +1345,22 @@ export function PracticeView({
             fileName={pascalFileName}
             activeLine={activeLine}
             errorLine={errorLine}
-            onChange={(nextCode) =>
-              dispatch({ type: 'UPDATE_CODE', algoId: challenge.id, code: nextCode })
+            selectionStart={selection.selectionStart}
+            selectionEnd={selection.selectionEnd}
+            historyIndex={historyIndex}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onChange={(nextCode, nextStart, nextEnd) =>
+              dispatch({
+                type: 'UPDATE_CODE',
+                algoId: challenge.id,
+                code: nextCode,
+                selectionStart: nextStart,
+                selectionEnd: nextEnd
+              })
             }
+            onUndo={() => dispatch({ type: 'UNDO_CODE', algoId: challenge.id })}
+            onRedo={() => dispatch({ type: 'REDO_CODE', algoId: challenge.id })}
             onRunSimulate={onRunSimulate}
           />
         </div>
