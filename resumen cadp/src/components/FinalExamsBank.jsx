@@ -18,15 +18,15 @@ import {
 
 const EXAM_METADATA_EXTRA = {
   'final-marzo-2026': {
-    tags: ['Vectores', 'Registros', 'Modularización'],
+    tags: ['Listas (pri/ult)', 'Registros', 'Modularización'],
     theoryPillars: [
       {
-        label: 'Descomposición Modular',
-        detail: 'Separación de responsabilidades entre extracción con corrimiento, inserción al final y simulación de rondas.'
+        label: 'Eficiencia O(1) con Lista (pri y ult)',
+        detail: 'Desenganchar al principio y reenganchar al final reutilizando nodos en O(1) evita corrimientos O(N) de un vector y evita new/dispose por ronda.'
       },
       {
-        label: 'Invariante de Dimensión Lógica',
-        detail: 'Uso de dimF = 30 para evitar desbordamiento al ganar todas las cartas y control estricto de dimL > 0.'
+        label: 'Invariante de Punteros (pri y ult)',
+        detail: 'Al sacar la última carta y quedar m.pri = nil, se actualiza m.ult := nil; además se corta nodoCarta^.sig := nil para evitar ciclos.'
       }
     ]
   },
