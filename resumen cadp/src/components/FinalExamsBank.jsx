@@ -17,6 +17,45 @@ import {
 } from 'lucide-react';
 
 const EXAM_METADATA_EXTRA = {
+  'final-sept-2026': {
+    tags: ['Listas', 'Recorrido Circular', 'dispose()'],
+    theoryPillars: [
+      {
+        label: 'Punteros en Vuelta Circular',
+        detail: 'Al llegar a nil durante los avances, reiniciar act := l y ant := nil garantiza que eliminarNodo actualice la cabecera si cae en el primero.'
+      },
+      {
+        label: 'Liberación Segura en Heap',
+        detail: 'Cada niño eliminado debe liberarse con dispose(act) luego de reconectar ant^.sig (o l) para evitar fugas de memoria.'
+      }
+    ]
+  },
+  'final-agosto-2026': {
+    tags: ['Vector Contador', 'Listas', '1..500'],
+    theoryPillars: [
+      {
+        label: 'Acceso Directo O(1) por Subrango',
+        detail: 'Usar array[1..500] of integer permite contabilizar páginas repetidas y salteadas de un libro en una sola pasada lineal.'
+      },
+      {
+        label: 'Estructura Híbrida',
+        detail: 'Vector fijo para los 10.000 libros combinando lista dinámica de páginas escaneadas (cantidad variable por errores de escaneo).'
+      }
+    ]
+  },
+  'final-mayo-2026': {
+    tags: ['Listas', 'Eliminar Repetidos', 'dispose()'],
+    theoryPillars: [
+      {
+        label: 'Desconexión y dispose Seguro',
+        detail: 'Guardar el nodo en aux, reconectar ant^.sig := act^.sig, avanzar act y recién ahí invocar dispose(aux) previene RTE 204.'
+      },
+      {
+        label: 'Cortocircuito en Condición',
+        detail: 'Evaluar (ant <> nil) antes de acceder a ant^.elem.nro evita desreferenciar nil en el primer nodo del libro.'
+      }
+    ]
+  },
   'final-marzo-2026': {
     tags: ['Listas (pri/ult)', 'Registros', 'Modularización'],
     theoryPillars: [
@@ -30,29 +69,42 @@ const EXAM_METADATA_EXTRA = {
       }
     ]
   },
-  'final-feb-2024': {
-    tags: ['Punteros', 'Procedure vs Function', 'Eficiencia'],
+  'final-mayo-2025': {
+    tags: ['Corte de Control', 'Listas', 'Actualización'],
     theoryPillars: [
       {
-        label: 'Tipo Simple Retornable',
-        detail: 'Un puntero (^empleado) ocupa 4 bytes y es un tipo simple, por lo que una function puede retornarlo válidamente.'
+        label: 'Corte de Control Ordenado',
+        detail: 'Doble bucle while sobre la lista de compras ordenada por codFab para agrupar cantidades por fabricante en una sola pasada.'
       },
       {
-        label: 'Costo de Pasaje por Valor',
-        detail: 'Pasar un vector por valor copia toda la estructura en el Stack, generando overhead frente al pasaje por referencia.'
+        label: 'Integridad en Actualización',
+        detail: 'Comparar el precio nuevo contra el anterior antes de sobrescribirlo y proteger el porcentaje contra división por cero.'
       }
     ]
   },
-  'final-agosto-2025': {
-    tags: ['Arreglo de Punteros', 'new()', 'Subrangos'],
+  'final-2025-empleados': {
+    tags: ['Vectores Ordenados', 'Búsqueda Dicotómica', 'dimL'],
     theoryPillars: [
       {
-        label: 'Alocación Explícita en Heap',
-        detail: 'Cada celda de array [rango] of ^boolean almacena una dirección que requiere new() antes de desreferenciar (^).'
+        label: 'Recorte Directo de dimL sin Corrimientos',
+        detail: 'En un vector ordenado por DNI, eliminar todos los >= umbral solo requiere hallar el primero y fijar dimL := pos - 1.'
       },
       {
-        label: 'Límites de Subrango',
-        detail: 'Un índice 0 en array[1..2000] o un incremento más allá de 2000 dispara Range Check Error en ejecución.'
+        label: 'Búsqueda Dicotómica O(log N)',
+        detail: 'Localizar la frontera del umbral con búsqueda binaria minimiza comparaciones frente a un recorrido lineal.'
+      }
+    ]
+  },
+  'final-2025-facturas': {
+    tags: ['Vectores', 'Compactación O(N)', 'Eficiencia'],
+    theoryPillars: [
+      {
+        label: 'Compactación con Doble Índice O(N)',
+        detail: 'Mantener un índice de lectura (i) y uno de escritura (nuevaDimL) evita corrimientos anidados O(N²) al borrar múltiples facturas.'
+      },
+      {
+        label: 'Acumulación en Única Pasada',
+        detail: 'Sumar montoTotal de las facturas eliminadas mientras se compacta resuelve el problema en tiempo estrictamente lineal.'
       }
     ]
   }

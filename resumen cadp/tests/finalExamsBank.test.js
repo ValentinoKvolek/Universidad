@@ -147,12 +147,12 @@ test('AC3 - Conserva 100% de los datos de finales, filtros por tema, búsqueda y
   assert.equal(tema1Exams.length, FINALS_BANK.filter((e) => e.theme === 'Tema 1').length);
   assert.equal(state.selectedExamId, tema1Exams[0].id);
 
-  // Búsqueda por texto (ej. 'capicúa') y por metadatos visibles (tags / pilares teóricos)
+  // Búsqueda por texto (ej. 'sucursal') y por metadatos visibles (tags / pilares teóricos)
   state = finalsReducer(state, { type: 'SET_THEME', theme: 'Todos' });
-  state = finalsReducer(state, { type: 'SET_SEARCH', query: 'capicúa' });
+  state = finalsReducer(state, { type: 'SET_SEARCH', query: 'sucursal' });
   const searchResults = getFilteredExams(state);
   assert.equal(searchResults.length, 1);
-  assert.equal(searchResults[0].id, 'final-feb-2024');
+  assert.equal(searchResults[0].id, 'final-2025-facturas');
 
   const invariantSearch = finalsReducer(state, { type: 'SET_SEARCH', query: 'Invariante' });
   assert.deepEqual(
@@ -160,10 +160,10 @@ test('AC3 - Conserva 100% de los datos de finales, filtros por tema, búsqueda y
     ['final-marzo-2026']
   );
 
-  const allocSearch = finalsReducer(state, { type: 'SET_SEARCH', query: 'Alocación' });
+  const circularSearch = finalsReducer(state, { type: 'SET_SEARCH', query: 'Recorrido Circular' });
   assert.deepEqual(
-    getFilteredExams(allocSearch).map((e) => e.id),
-    ['final-agosto-2025']
+    getFilteredExams(circularSearch).map((e) => e.id),
+    ['final-sept-2026']
   );
 
   // SELECT_EXAM válido e inválido, y RESET_FILTERS
@@ -172,8 +172,8 @@ test('AC3 - Conserva 100% de los datos de finales, filtros por tema, búsqueda y
   assert.equal(state.searchQuery, '');
   assert.equal(state.selectedExamId, FINALS_BANK[0].id);
 
-  state = finalsReducer(state, { type: 'SELECT_EXAM', examId: 'final-agosto-2025' });
-  assert.equal(state.selectedExamId, 'final-agosto-2025');
+  state = finalsReducer(state, { type: 'SELECT_EXAM', examId: 'final-mayo-2025' });
+  assert.equal(state.selectedExamId, 'final-mayo-2025');
 
   const unchangedState = finalsReducer(state, { type: 'SELECT_EXAM', examId: 'inexistente' });
   assert.equal(unchangedState, state);
