@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { register } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { UDT_PRACTICE_EXERCISES } from '../src/data/udtPracticeData.js';
+import { UDT_PRACTICE_EXERCISES, UDT_CLASSIC_TRAPS } from '../src/data/udtPracticeData.js';
 
 const esbuildUrl = import.meta.resolve('esbuild');
 const jsxLoaderHook = `
@@ -472,4 +473,249 @@ test('Export default UdtMemoryPractice renderiza estructura compatible con visua
   assert.match(html, /lab-panel/);
   assert.match(html, /tabular-nums/);
   assert.match(html, /Final 27\/05\/2025/);
+});
+
+function findElements(node, predicate, results = []) {
+  if (!node || typeof node !== 'object') {
+    return results;
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      findElements(child, predicate, results);
+    }
+    return results;
+  }
+  if (predicate(node)) {
+    results.push(node);
+  }
+  if (node.props?.children) {
+    findElements(node.props.children, predicate, results);
+  }
+  return results;
+}
+
+test('AC1 (UI) - Render por defecto muestra selector de 4 finales, Completados: 0/4, código .pas con gutter, tabla oficial de tipos, Etapa 1 activa, Etapas 2 y 3 bloqueadas y Trampas colapsadas', async () => {
+  const { default: UdtMemoryPractice } = await loadModule();
+  const html = renderToStaticMarkup(React.createElement(UdtMemoryPractice));
+
+  // Contador global y los 4 finales
+  assert.match(html, /Completados:\s*0\/4/);
+  assert.match(html, /Final 27\/05\/2025 — Tema 1/);
+  assert.match(html, /Final 14\/10\/2025 — Tema 1/);
+  assert.match(html, /Final 02\/12\/2025 — Tema 1/);
+  assert.match(html, /Final 20\/02\/2024 — Tema 1/);
+  assert.match(html, /Reiniciar ejercicio/);
+
+  // Código .pas limpio con gutter tabular-nums
+  assert.match(html, /ejercicio4\.pas/);
+  assert.match(html, /program ejercicio4;/);
+  assert.match(html, /bg-lab-inset/);
+  assert.match(html, /tabular-nums[^>]*select-none|select-none[^>]*tabular-nums/);
+
+  // Tabla oficial de tipos del primer examen
+  assert.match(html, /Char/);
+  assert.match(html, /Integer/);
+  assert.match(html, /2 B/);
+  assert.match(html, /Real/);
+  assert.match(html, /6 B/);
+  assert.match(html, /Boolean/);
+  assert.match(html, /String/);
+  assert.match(html, /Longitud \+ 1 B/);
+  assert.match(html, /Puntero/);
+  assert.match(html, /4 B/);
+
+  // Etapas: 1 activa, 2 y 3 bloqueadas
+  assert.match(html, /1\. Estática/);
+  assert.match(html, /2\. Dinámica/);
+  assert.match(html, /3\. Tiempo \(UT\)/);
+  assert.match(html, /data-stage-key="static"[^>]*data-stage-state="active"/);
+  assert.match(html, /data-stage-key="dynamic"[^>]*data-stage-state="locked"/);
+  assert.match(html, /data-stage-key="ut"[^>]*data-stage-state="locked"/);
+
+  // Acordeón de Trampas Clásicas de Examen colapsado por defecto
+  assert.match(html, /Trampas Clásicas de Examen/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, new RegExp(UDT_CLASSIC_TRAPS[0].title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
+test('AC2 (UI) - Etapa 1 usa <form onSubmit> y botón Verificar; sincroniza completedIds con localStorage bajo cadp_udt_practice_completed', async () => {
+  const {
+    UDT_PRACTICE_STORAGE_KEY,
+    UdtMemoryPracticeView,
+    createInitialUdtPracticeState,
+    udtPracticeReducer,
+    writeCompletedUdtExercises,
+    default: UdtMemoryPractice
+  } = await loadModule();
+
+  // Verificar <form onSubmit> (soporte de tecla Enter) y botón Verificar type="submit"
+  const dispatched = [];
+  const state = createInitialUdtPracticeState({ initialExerciseId: 'mayo-2025' });
+  const tree = UdtMemoryPracticeView({
+    state,
+    dispatch: (action) => dispatched.push(action)
+  });
+
+  const forms = findElements(tree, (el) => el.type === 'form');
+  assert.equal(forms.length, 1, 'Debe renderizar un <form> para permitir envío con Enter');
+
+  let prevented = false;
+  forms[0].props.onSubmit({
+    preventDefault() {
+      prevented = true;
+    }
+  });
+  assert.equal(prevented, true);
+  assert.deepEqual(dispatched, [{ type: 'SUBMIT_ANSWER' }]);
+
+  const submitButtons = findElements(
+    forms[0],
+    (el) => el.type === 'button' && el.props?.type === 'submit'
+  );
+  assert.equal(submitButtons.length, 1, 'Debe existir un botón submit Verificar dentro del form');
+
+  // Input numérico cambia inputValue vía SET_INPUT
+  const numberInputs = findElements(
+    forms[0],
+    (el) => el.type === 'input' && el.props?.type === 'number'
+  );
+  assert.equal(numberInputs.length, 1);
+  assert.equal(numberInputs[0].props.min, '0');
+  numberInputs[0].props.onChange({ target: { value: '95' } });
+  assert.deepEqual(dispatched[1], { type: 'SET_INPUT', value: '95' });
+
+  // Simular completado de ejercicio + persistencia en localStorage + recarga del componente
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const originalWindowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  try {
+    const browserStorage = createMemoryStorage();
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: { localStorage: browserStorage }
+    });
+
+    let liveState = createInitialUdtPracticeState({ initialExerciseId: 'mayo-2025' });
+    for (const val of ['95', '158', '74']) {
+      liveState = udtPracticeReducer(liveState, { type: 'SET_INPUT', value: val });
+      liveState = udtPracticeReducer(liveState, { type: 'SUBMIT_ANSWER' });
+    }
+    writeCompletedUdtExercises(liveState.completedIds);
+
+    assert.deepEqual(
+      JSON.parse(browserStorage.getItem(UDT_PRACTICE_STORAGE_KEY)),
+      ['mayo-2025']
+    );
+
+    const htmlReloaded = renderToStaticMarkup(React.createElement(UdtMemoryPractice));
+    assert.match(htmlReloaded, /Completados:\s*1\/4/);
+    assert.match(htmlReloaded, /data-exercise-id="mayo-2025"[^>]*data-completed="true"/);
+  } finally {
+    if (hadWindow && originalWindowDescriptor) {
+      Object.defineProperty(globalThis, 'window', originalWindowDescriptor);
+    } else {
+      delete globalThis.window;
+    }
+  }
+});
+
+test('AC1/AC2 (UI) - Renderiza estados de fallo (desglose + trampa + botones), feedback verde, completado, revisado y acordeón desplegado', async () => {
+  const {
+    UdtMemoryPracticeView,
+    createInitialUdtPracticeState,
+    udtPracticeReducer
+  } = await loadModule();
+
+  // 1) Fallo en Etapa 1 -> muestra valor ingresado, tabla desglose, trampa y botones Reintentar / Entendido
+  let failState = createInitialUdtPracticeState({ initialExerciseId: 'octubre-2025' });
+  failState = udtPracticeReducer(failState, { type: 'SET_INPUT', value: '80' });
+  failState = udtPracticeReducer(failState, { type: 'SUBMIT_ANSWER' });
+  const failHtml = renderToStaticMarkup(
+    React.createElement(UdtMemoryPracticeView, { state: failState, dispatch: () => {} })
+  );
+  assert.match(failHtml, /cuatro\.pas/);
+  assert.match(failHtml, /80 bytes/);
+  assert.match(failHtml, /divide-white\/\[0\.06\]/);
+  assert.match(failHtml, /overflow-x-auto/);
+  assert.match(failHtml, /Reintentar/);
+  assert.match(failHtml, /Entendido, seguir a Dinámica →/);
+  assert.match(failHtml, /Integer vale 6 B/);
+
+  // 2) Avance con éxito a Etapa 2 -> banner verde de feedback y Etapa 2 activa
+  let stage2State = createInitialUdtPracticeState({ initialExerciseId: 'mayo-2025' });
+  stage2State = udtPracticeReducer(stage2State, { type: 'SET_INPUT', value: '95' });
+  stage2State = udtPracticeReducer(stage2State, { type: 'SUBMIT_ANSWER' });
+  const stage2Html = renderToStaticMarkup(
+    React.createElement(UdtMemoryPracticeView, { state: stage2State, dispatch: () => {} })
+  );
+  assert.match(stage2Html, /¡Correcto! Etapa 1 \(Estática\) confirmada: 95 bytes\./);
+  assert.match(stage2Html, /data-stage-key="static"[^>]*data-stage-state="correct"/);
+  assert.match(stage2Html, /data-stage-key="dynamic"[^>]*data-stage-state="active"/);
+  assert.match(stage2Html, /data-stage-key="ut"[^>]*data-stage-state="locked"/);
+
+  // 3) Ejercicio completado -> banner esmeralda "¡Ejercicio completado!" y 3 métricas
+  let doneState = stage2State;
+  doneState = udtPracticeReducer(doneState, { type: 'SET_INPUT', value: '158' });
+  doneState = udtPracticeReducer(doneState, { type: 'SUBMIT_ANSWER' });
+  doneState = udtPracticeReducer(doneState, { type: 'SET_INPUT', value: '74' });
+  doneState = udtPracticeReducer(doneState, { type: 'SUBMIT_ANSWER' });
+  const doneHtml = renderToStaticMarkup(
+    React.createElement(UdtMemoryPracticeView, { state: doneState, dispatch: () => {} })
+  );
+  assert.match(doneHtml, /¡Ejercicio completado!/);
+  assert.match(doneHtml, /95 B/);
+  assert.match(doneHtml, /158 B/);
+  assert.match(doneHtml, /74 UT/);
+
+  // 4) Ejercicio revisado -> banner ámbar y resumen
+  let reviewedState = createInitialUdtPracticeState({ initialExerciseId: 'febrero-2024' });
+  for (const wrong of ['1', '1', '1']) {
+    reviewedState = udtPracticeReducer(reviewedState, { type: 'SET_INPUT', value: wrong });
+    reviewedState = udtPracticeReducer(reviewedState, { type: 'SUBMIT_ANSWER' });
+    reviewedState = udtPracticeReducer(reviewedState, { type: 'ACKNOWLEDGE_AND_ADVANCE' });
+  }
+  const reviewedHtml = renderToStaticMarkup(
+    React.createElement(UdtMemoryPracticeView, { state: reviewedState, dispatch: () => {} })
+  );
+  assert.match(reviewedHtml, /ejercicio3\.pas/);
+  assert.match(reviewedHtml, /revisado/i);
+  assert.match(reviewedHtml, /342 B/);
+  assert.match(reviewedHtml, /2926 B/);
+  assert.match(reviewedHtml, /121 UT/);
+
+  // 5) Acordeón de trampas desplegado -> muestra las 7 trampas numeradas
+  const trapsOpenState = udtPracticeReducer(
+    createInitialUdtPracticeState(),
+    { type: 'TOGGLE_TRAPS' }
+  );
+  const trapsHtml = renderToStaticMarkup(
+    React.createElement(UdtMemoryPracticeView, { state: trapsOpenState, dispatch: () => {} })
+  );
+  assert.match(trapsHtml, /aria-expanded="true"/);
+  const unescapedTrapsHtml = trapsHtml.replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&');
+  for (const trap of UDT_CLASSIC_TRAPS) {
+    assert.ok(unescapedTrapsHtml.includes(trap.title), `Debe mostrar trampa: ${trap.title}`);
+  }
+});
+
+test('AC3 - UdtMemoryPractice.jsx cumple todas las reglas estáticas de laboratorio oscuro y sin tokens prohibidos', () => {
+  const sourcePath = path.resolve(__dirname, '../src/components/UdtMemoryPractice.jsx');
+  const source = fs.readFileSync(sourcePath, 'utf8');
+
+  assert.doesNotMatch(source, /\bslate-\d+/);
+  assert.doesNotMatch(source, /\bfrom-blue-\d+/);
+  assert.doesNotMatch(source, /\bto-indigo-\d+/);
+  assert.doesNotMatch(
+    source,
+    /\b(?:bg|text|border|ring|from|to|via)-(?:indigo|purple|pink|violet|cyan|sky|teal|orange|fuchsia|lime|green|yellow|gray|neutral|stone)-\d+/
+  );
+  assert.doesNotMatch(source, /\bshadow-(?:md|lg|xl|2xl)\b/);
+  assert.doesNotMatch(source, /\bbg-gradient-/);
+  assert.match(source, /lab-panel/);
+  assert.match(source, /lab-elevated/);
+  assert.match(source, /bg-lab-inset|lab-inset/);
+  assert.match(source, /border-white\/\[0\.(?:06|08|1|12|14|15)\]/);
+  assert.match(source, /font-display[^>]*tracking-tight|tracking-tight[^>]*font-display/);
+  assert.match(source, /tabular-nums/);
+  assert.match(source, /focus-visible:|lab-focus/);
 });
