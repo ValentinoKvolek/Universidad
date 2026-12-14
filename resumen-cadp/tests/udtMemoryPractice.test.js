@@ -54,6 +54,9 @@ const __dirname = path.dirname(__filename);
 const componentUrl = pathToFileURL(
   path.resolve(__dirname, '../src/components/UdtMemoryPractice.jsx')
 ).href;
+const calculatorUrl = pathToFileURL(
+  path.resolve(__dirname, '../src/components/UdtMemoryCalculator.jsx')
+).href;
 
 let cachedMod = null;
 async function loadModule() {
@@ -61,6 +64,14 @@ async function loadModule() {
     cachedMod = await import(componentUrl);
   }
   return cachedMod;
+}
+
+let cachedCalculatorMod = null;
+async function loadCalculatorModule() {
+  if (!cachedCalculatorMod) {
+    cachedCalculatorMod = await import(calculatorUrl);
+  }
+  return cachedCalculatorMod;
 }
 
 function createMemoryStorage(initial = {}) {
@@ -77,6 +88,33 @@ function createMemoryStorage(initial = {}) {
     }
   };
 }
+
+test('Datos limpios (udtPracticeData.js) - 4 ejercicios con respuestas exactas, 7 trampas y Pascal sin comentarios ni spoilers', () => {
+  const expectedAnswers = {
+    'mayo-2025': { static: 95, dynamic: 158, ut: 74 },
+    'octubre-2025': { static: 110, dynamic: 266, ut: 126 },
+    'diciembre-2025': { static: 147, dynamic: 914, ut: 208 },
+    'febrero-2024': { static: 342, dynamic: 2926, ut: 121 }
+  };
+
+  assert.equal(UDT_PRACTICE_EXERCISES.length, 4);
+  assert.deepEqual(
+    UDT_PRACTICE_EXERCISES.map((e) => e.id),
+    ['mayo-2025', 'octubre-2025', 'diciembre-2025', 'febrero-2024']
+  );
+  assert.equal(UDT_CLASSIC_TRAPS.length, 7);
+
+  for (const exercise of UDT_PRACTICE_EXERCISES) {
+    const expected = expectedAnswers[exercise.id];
+    assert.equal(exercise.stages.static.expected, expected.static);
+    assert.equal(exercise.stages.dynamic.expected, expected.dynamic);
+    assert.equal(exercise.stages.ut.expected, expected.ut);
+
+    assert.doesNotMatch(exercise.pascalCode, /\{|\(\*|\/\//, `${exercise.id}: sin comentarios Pascal`);
+    assert.doesNotMatch(exercise.pascalCode, /\bbytes?\b/i, `${exercise.id}: sin spoilers de bytes`);
+    assert.doesNotMatch(exercise.pascalCode, /\bUD?T\b/, `${exercise.id}: sin spoilers de UT/UDT`);
+  }
+});
 
 test('Exporta constantes UDT_PRACTICE_STORAGE_KEY, PRACTICE_STAGES y STAGE_META según especificación', async () => {
   const {
@@ -244,10 +282,22 @@ test('AC2 - Impide avanzar sin acertar o ACKNOWLEDGE_AND_ADVANCE; acertar Etapas
     completedIds: ['octubre-2025']
   });
 
-  // Intentar ACKNOWLEDGE_AND_ADVANCE sin haber fallado no avanza
+  // Intentar ACKNOWLEDGE_AND_ADVANCE o acción inexistente para saltar etapas no avanza
   state = udtPracticeReducer(state, { type: 'ACKNOWLEDGE_AND_ADVANCE' });
   assert.equal(state.currentStageIndex, 0);
   assert.equal(state.unlockedStageIndex, 0);
+  state = udtPracticeReducer(state, { type: 'SELECT_STAGE', stageIndex: 2 });
+  assert.equal(state.currentStageIndex, 0);
+  assert.equal(state.unlockedStageIndex, 0);
+
+  // Enviar la respuesta de la Etapa 2 mientras se está en Etapa 1 se evalúa contra Etapa 1 (no salta etapas)
+  state = udtPracticeReducer(state, { type: 'SET_INPUT', value: String(mayo.stages.dynamic.expected) });
+  state = udtPracticeReducer(state, { type: 'SUBMIT_ANSWER' });
+  assert.equal(state.currentStageIndex, 0);
+  assert.equal(state.unlockedStageIndex, 0);
+  assert.equal(state.stageStatus, 'incorrect');
+  state = udtPracticeReducer(state, { type: 'RETRY_STAGE' });
+  assert.equal(state.stageStatus, 'idle');
 
   // Enviar entrada inválida (vacía, negativa, decimal, texto) no avanza ni marca 'incorrect'
   for (const invalid of ['', '   ', '-5', '95.5', 'abc']) {
@@ -698,24 +748,79 @@ test('AC1/AC2 (UI) - Renderiza estados de fallo (desglose + trampa + botones), f
   }
 });
 
-test('AC3 - UdtMemoryPractice.jsx cumple todas las reglas estáticas de laboratorio oscuro y sin tokens prohibidos', () => {
-  const sourcePath = path.resolve(__dirname, '../src/components/UdtMemoryPractice.jsx');
-  const source = fs.readFileSync(sourcePath, 'utf8');
+test('AC3 - UdtMemoryPractice y UdtMemoryCalculator (SSR ambos modos + código fuente) cumplen estética Laboratorio Técnico Oscuro', async () => {
+  const { default: UdtMemoryPractice } = await loadModule();
+  const { default: UdtMemoryCalculator } = await loadCalculatorModule();
 
-  assert.doesNotMatch(source, /\bslate-\d+/);
-  assert.doesNotMatch(source, /\bfrom-blue-\d+/);
-  assert.doesNotMatch(source, /\bto-indigo-\d+/);
-  assert.doesNotMatch(
-    source,
-    /\b(?:bg|text|border|ring|from|to|via)-(?:indigo|purple|pink|violet|cyan|sky|teal|orange|fuchsia|lime|green|yellow|gray|neutral|stone)-\d+/
+  const sourceFiles = [
+    path.resolve(__dirname, '../src/components/UdtMemoryPractice.jsx'),
+    path.resolve(__dirname, '../src/components/UdtMemoryCalculator.jsx')
+  ];
+
+  const practiceDirectHtml = renderToStaticMarkup(React.createElement(UdtMemoryPractice));
+  const practiceModeHtml = renderToStaticMarkup(
+    React.createElement(UdtMemoryCalculator, { initialMode: 'practicar' })
   );
-  assert.doesNotMatch(source, /\bshadow-(?:md|lg|xl|2xl)\b/);
-  assert.doesNotMatch(source, /\bbg-gradient-/);
-  assert.match(source, /lab-panel/);
-  assert.match(source, /lab-elevated/);
-  assert.match(source, /bg-lab-inset|lab-inset/);
-  assert.match(source, /border-white\/\[0\.(?:06|08|1|12|14|15)\]/);
-  assert.match(source, /font-display[^>]*tracking-tight|tracking-tight[^>]*font-display/);
-  assert.match(source, /tabular-nums/);
-  assert.match(source, /focus-visible:|lab-focus/);
+  const calculatorModeHtml = renderToStaticMarkup(
+    React.createElement(UdtMemoryCalculator, { initialMode: 'calculadora' })
+  );
+
+  // En modo práctica integrado desde UdtMemoryCalculator muestra los 4 ejercicios, 0/4, tabla oficial, Pascal sin spoilers, Etapa 1 activa y acordeón de 7 trampas colapsado
+  for (const html of [practiceDirectHtml, practiceModeHtml]) {
+    assert.match(html, /Completados:\s*0\/4/);
+    assert.match(html, /Final 27\/05\/2025 — Tema 1/);
+    assert.match(html, /Final 14\/10\/2025 — Tema 1/);
+    assert.match(html, /Final 02\/12\/2025 — Tema 1/);
+    assert.match(html, /Final 20\/02\/2024 — Tema 1/);
+    assert.match(html, /Tabla Oficial de Tipos/);
+    assert.match(html, /program ejercicio4;/);
+    assert.match(html, /data-stage-key="static"[^>]*data-stage-state="active"/);
+    assert.match(html, /data-stage-key="dynamic"[^>]*data-stage-state="locked"/);
+    assert.match(html, /data-stage-key="ut"[^>]*data-stage-state="locked"/);
+    assert.match(html, /Trampas Clásicas de Examen/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.match(html, />7<\/span>/);
+
+    const codeMatch = html.match(/<pre\b[^>]*>([\s\S]*?)<\/pre>/);
+    assert.ok(codeMatch, 'Debe renderizar el bloque <pre> con el código Pascal');
+    const renderedPascal = codeMatch[1].replace(/<[^>]+>/g, '');
+    assert.doesNotMatch(renderedPascal, /\{|\(\*|\/\//);
+    assert.doesNotMatch(renderedPascal, /\bbytes?\b/i);
+    assert.doesNotMatch(renderedPascal, /\bUD?T\b/);
+  }
+
+  // En modo calculadora muestra simulador UDT y oculta la vista de práctica
+  assert.match(calculatorModeHtml, /Simulador de Cálculo de UDT para Bucles/);
+  assert.doesNotMatch(calculatorModeHtml, /Trampas Clásicas de Examen/);
+
+  const targetsToAudit = [
+    ...sourceFiles.map((p) => ({ label: path.basename(p), content: fs.readFileSync(p, 'utf8') })),
+    { label: 'SSR UdtMemoryPractice', content: practiceDirectHtml },
+    { label: 'SSR UdtMemoryCalculator (practicar)', content: practiceModeHtml },
+    { label: 'SSR UdtMemoryCalculator (calculadora)', content: calculatorModeHtml }
+  ];
+
+  for (const { label, content } of targetsToAudit) {
+    assert.doesNotMatch(content, /\bslate-\d+/, `${label}: sin slate-*`);
+    assert.doesNotMatch(content, /\bpurple-\d+/, `${label}: sin purple-*`);
+    assert.doesNotMatch(content, /\bfrom-blue-\d+/, `${label}: sin from-blue-*`);
+    assert.doesNotMatch(content, /\bto-indigo-\d+/, `${label}: sin to-indigo-*`);
+    assert.doesNotMatch(
+      content,
+      /\b(?:bg|text|border|ring|from|to|via)-(?:indigo|purple|pink|violet|cyan|sky|teal|orange|fuchsia|lime|green|yellow|gray|neutral|stone)-\d+/,
+      `${label}: sin colores fuera de paleta`
+    );
+    assert.doesNotMatch(content, /\bshadow-(?:md|lg|xl|2xl|inner)\b/, `${label}: sin sombras pesadas`);
+    assert.doesNotMatch(content, /\bbg-gradient-/, `${label}: sin bg-gradient-*`);
+    assert.match(content, /lab-panel/, `${label}: debe usar lab-panel`);
+    assert.match(content, /lab-elevated/, `${label}: debe usar lab-elevated`);
+    assert.match(content, /bg-lab-inset/, `${label}: debe usar bg-lab-inset`);
+    assert.match(content, /border-white\/\[0\.08\]/, `${label}: debe usar border-white/[0.08]`);
+    assert.match(content, /font-mono/, `${label}: debe usar font-mono`);
+    assert.match(content, /tabular-nums/, `${label}: debe usar tabular-nums`);
+  }
+
+  const practiceSource = fs.readFileSync(sourceFiles[0], 'utf8');
+  assert.match(practiceSource, /font-display[^>]*tracking-tight|tracking-tight[^>]*font-display/);
+  assert.match(practiceSource, /focus-visible:|lab-focus/);
 });
