@@ -217,3 +217,169 @@ test('AC3 - Tablas de desglose estática vs dinámica son claras, responsivas y 
     assert.ok(memoryHtml.includes(item.item), `Debe incluir ítem dinámico '${item.item}'`);
   }
 });
+
+function findReactElements(node, predicate, acc = []) {
+  if (!node || typeof node !== 'object') {
+    return acc;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      findReactElements(item, predicate, acc);
+    }
+    return acc;
+  }
+  if (predicate(node)) {
+    acc.push(node);
+  }
+  if (node.props && node.props.children) {
+    findReactElements(node.props.children, predicate, acc);
+  }
+  return acc;
+}
+
+function extractText(node) {
+  if (node == null || typeof node === 'boolean') {
+    return '';
+  }
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractText).join('');
+  }
+  if (node.props && node.props.children !== undefined) {
+    return extractText(node.props.children);
+  }
+  return '';
+}
+
+function createHookRunner(Component, defaultProps = {}) {
+  const hookStates = [];
+  const internals =
+    React.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+  let hookIndex = 0;
+
+  const dispatcher = {
+    useId() {
+      const idx = hookIndex++;
+      if (hookStates[idx] === undefined) {
+        hookStates[idx] = `:r${idx}:`;
+      }
+      return hookStates[idx];
+    },
+    useState(initial) {
+      const idx = hookIndex++;
+      if (hookStates[idx] === undefined) {
+        hookStates[idx] = typeof initial === 'function' ? initial() : initial;
+      }
+      const setState = (next) => {
+        hookStates[idx] =
+          typeof next === 'function' ? next(hookStates[idx]) : next;
+      };
+      return [hookStates[idx], setState];
+    },
+    useMemo(factory) {
+      const idx = hookIndex++;
+      hookStates[idx] = factory();
+      return hookStates[idx];
+    }
+  };
+
+  return {
+    renderTree(overrideProps = {}) {
+      hookIndex = 0;
+      const prevDispatcher = internals.H;
+      internals.H = dispatcher;
+      try {
+        return Component({ ...defaultProps, ...overrideProps });
+      } finally {
+        internals.H = prevDispatcher;
+      }
+    }
+  };
+}
+
+test('TASK-004 AC1/AC2 - Selector de modo segmentado inicia en calculadora y cambia a Practicar Memoria y UT', async () => {
+  const { default: UdtMemoryCalculator, UDT_MODES } = await loadModule();
+
+  assert.deepEqual(UDT_MODES, {
+    CALCULATOR: 'calculadora',
+    PRACTICE: 'practicar'
+  });
+
+  // Por defecto (y ante un initialMode desconocido) inicia en 'calculadora'
+  const defaultHtml = renderCalculator(UdtMemoryCalculator);
+  const fallbackHtml = renderCalculator(UdtMemoryCalculator, {
+    initialMode: 'desconocido'
+  });
+
+  for (const html of [defaultHtml, fallbackHtml]) {
+    assert.match(html, /role="group"[^>]*aria-label="Modo de la calculadora UDT"/);
+    assert.match(html, /aria-pressed="true"[^>]*>.*?Calculadora &amp; Fórmulas/s);
+    assert.match(html, /aria-pressed="false"[^>]*>.*?Practicar Memoria y UT/s);
+    assert.match(html, /role="group"[^>]*aria-label="Selector de calculadora"/);
+    assert.match(html, /Fórmulas UDT \(Tiempo\)/);
+    assert.match(html, /Memoria Estática y Dinámica/);
+    assert.match(html, /Simulador de Cálculo de UDT para Bucles/);
+    assert.doesNotMatch(html, /Trampas Clásicas de Examen/);
+  }
+
+  // Con initialMode='practicar', oculta vista de calculadora y renderiza <UdtMemoryPractice />
+  const practiceHtml = renderCalculator(UdtMemoryCalculator, {
+    initialMode: 'practicar'
+  });
+  assert.match(practiceHtml, /role="group"[^>]*aria-label="Modo de la calculadora UDT"/);
+  assert.match(practiceHtml, /aria-pressed="false"[^>]*>.*?Calculadora &amp; Fórmulas/s);
+  assert.match(practiceHtml, /aria-pressed="true"[^>]*>.*?Practicar Memoria y UT/s);
+  assert.doesNotMatch(practiceHtml, /role="group"[^>]*aria-label="Selector de calculadora"/);
+  assert.doesNotMatch(practiceHtml, /Fórmulas UDT \(Tiempo\)/);
+  assert.doesNotMatch(practiceHtml, /Simulador de Cálculo de UDT para Bucles/);
+  assert.match(practiceHtml, /Trampas Clásicas de Examen/);
+  assert.match(practiceHtml, /Etapa 1 de 3/);
+  assert.match(practiceHtml, /Verificar/);
+
+  // Interacción por clic en el selector segmentado
+  const runner = createHookRunner(UdtMemoryCalculator);
+  let tree = runner.renderTree();
+  let buttons = findReactElements(tree, (el) => el.type === 'button');
+  const practiceBtn = buttons.find((el) =>
+    extractText(el).includes('Practicar Memoria y UT')
+  );
+  assert.ok(practiceBtn && typeof practiceBtn.props.onClick === 'function');
+  assert.equal(practiceBtn.props['aria-pressed'], false);
+
+  practiceBtn.props.onClick();
+  tree = runner.renderTree();
+  buttons = findReactElements(tree, (el) => el.type === 'button');
+  const practiceBtnActive = buttons.find((el) =>
+    extractText(el).includes('Practicar Memoria y UT')
+  );
+  const calcBtnInactive = buttons.find((el) =>
+    extractText(el).includes('Calculadora & Fórmulas')
+  );
+  assert.equal(practiceBtnActive.props['aria-pressed'], true);
+  assert.equal(calcBtnInactive.props['aria-pressed'], false);
+  assert.equal(
+    findReactElements(tree, (el) => el.props?.['aria-label'] === 'Selector de calculadora').length,
+    0,
+    'El sub-selector debe ocultarse en modo practicar'
+  );
+  assert.equal(
+    findReactElements(tree, (el) => typeof el.type === 'function' && el.type.name === 'UdtMemoryPractice').length,
+    1,
+    'Debe renderizar <UdtMemoryPractice /> en modo practicar'
+  );
+
+  // Volver a calculadora al hacer clic en 'Calculadora & Fórmulas'
+  calcBtnInactive.props.onClick();
+  tree = runner.renderTree();
+  assert.equal(
+    findReactElements(tree, (el) => el.props?.['aria-label'] === 'Selector de calculadora').length,
+    1,
+    'El sub-selector debe volver a mostrarse al regresar a calculadora'
+  );
+  assert.equal(
+    findReactElements(tree, (el) => typeof el.type === 'function' && el.type.name === 'UdtMemoryPractice').length,
+    0
+  );
+});

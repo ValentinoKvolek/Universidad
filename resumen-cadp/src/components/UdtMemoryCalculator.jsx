@@ -11,8 +11,15 @@ import {
   HardDrive,
   RotateCcw,
   Sparkles,
-  AlertTriangle
+  AlertTriangle,
+  Terminal
 } from 'lucide-react';
+import UdtMemoryPractice from './UdtMemoryPractice.jsx';
+
+export const UDT_MODES = {
+  CALCULATOR: 'calculadora',
+  PRACTICE: 'practicar'
+};
 
 const DEFAULT_CUSTOM_TYPES = {
   char: 1,
@@ -147,12 +154,16 @@ const INPUT_CLASSES =
   'w-full px-3 py-2 bg-lab-inset border border-white/[0.1] rounded-md text-sm font-mono tabular-nums text-zinc-100 focus:outline-none focus:border-blue-500/60 focus:ring-2 focus:ring-blue-500/30 transition-colors';
 
 export default function UdtMemoryCalculator({
+  initialMode = UDT_MODES.CALCULATOR,
   initialTab = 'udt',
   initialLoopType = 'for',
   initialN = 10,
   initialCondCost = 1,
   initialBodyCost = 5
 } = {}) {
+  const [mode, setMode] = useState(
+    initialMode === UDT_MODES.PRACTICE ? UDT_MODES.PRACTICE : UDT_MODES.CALCULATOR
+  );
   const [activeTab, setActiveTab] = useState(initialTab);
 
   // UDT Interactive Sandbox state
@@ -202,51 +213,101 @@ export default function UdtMemoryCalculator({
 
           <div
             role="group"
-            aria-label="Selector de calculadora"
-            className="inline-flex flex-wrap sm:flex-nowrap gap-1 p-1 bg-lab-inset border border-white/[0.08] rounded-lg self-start lg:self-center shrink-0"
+            aria-label="Modo de la calculadora UDT"
+            className="grid grid-cols-2 sm:inline-flex p-1 bg-lab-inset border border-white/[0.08] rounded-xl gap-1 w-full sm:w-auto shrink-0 self-start lg:self-center"
           >
             <button
               type="button"
-              onClick={() => setActiveTab('udt')}
-              aria-pressed={activeTab === 'udt'}
-              className={`px-3.5 py-2 rounded-md text-xs font-medium lab-transition flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
-                activeTab === 'udt'
-                  ? 'lab-elevated bg-lab-elevated text-zinc-100 border border-white/[0.12]'
+              onClick={() => setMode(UDT_MODES.CALCULATOR)}
+              aria-pressed={mode === UDT_MODES.CALCULATOR}
+              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium lab-transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+                mode === UDT_MODES.CALCULATOR
+                  ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100'
                   : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
               }`}
             >
-              <Clock
+              <Calculator
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === 'udt' ? 'text-amber-400' : 'text-zinc-500'
+                  mode === UDT_MODES.CALCULATOR ? 'text-blue-400' : 'text-zinc-500'
                 }`}
                 aria-hidden="true"
               />
-              <span>Fórmulas UDT (Tiempo)</span>
+              <span>Calculadora &amp; Fórmulas</span>
             </button>
 
             <button
               type="button"
-              onClick={() => setActiveTab('memory')}
-              aria-pressed={activeTab === 'memory'}
-              className={`px-3.5 py-2 rounded-md text-xs font-medium lab-transition flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
-                activeTab === 'memory'
-                  ? 'lab-elevated bg-lab-elevated text-zinc-100 border border-white/[0.12]'
+              onClick={() => setMode(UDT_MODES.PRACTICE)}
+              aria-pressed={mode === UDT_MODES.PRACTICE}
+              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium lab-transition flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+                mode === UDT_MODES.PRACTICE
+                  ? 'bg-lab-elevated border border-blue-500/40 text-zinc-100'
                   : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
               }`}
             >
-              <HardDrive
+              <Terminal
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  activeTab === 'memory' ? 'text-blue-400' : 'text-zinc-500'
+                  mode === UDT_MODES.PRACTICE ? 'text-blue-400' : 'text-zinc-500'
                 }`}
                 aria-hidden="true"
               />
-              <span>Memoria Estática y Dinámica</span>
+              <span>Practicar Memoria y UT</span>
             </button>
           </div>
         </div>
+
+        {mode === UDT_MODES.CALCULATOR && (
+          <div className="mt-4 pt-4 border-t border-white/[0.08]">
+            <div
+              role="group"
+              aria-label="Selector de calculadora"
+              className="inline-flex flex-wrap sm:flex-nowrap gap-1 p-1 bg-lab-inset border border-white/[0.08] rounded-lg"
+            >
+              <button
+                type="button"
+                onClick={() => setActiveTab('udt')}
+                aria-pressed={activeTab === 'udt'}
+                className={`px-3.5 py-2 rounded-md text-xs font-medium lab-transition flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+                  activeTab === 'udt'
+                    ? 'lab-elevated bg-lab-elevated text-zinc-100 border border-white/[0.12]'
+                    : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                }`}
+              >
+                <Clock
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    activeTab === 'udt' ? 'text-amber-400' : 'text-zinc-500'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Fórmulas UDT (Tiempo)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('memory')}
+                aria-pressed={activeTab === 'memory'}
+                className={`px-3.5 py-2 rounded-md text-xs font-medium lab-transition flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 ${
+                  activeTab === 'memory'
+                    ? 'lab-elevated bg-lab-elevated text-zinc-100 border border-white/[0.12]'
+                    : 'border border-transparent text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                }`}
+              >
+                <HardDrive
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    activeTab === 'memory' ? 'text-blue-400' : 'text-zinc-500'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Memoria Estática y Dinámica</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
-      {activeTab === 'udt' ? (
+      {mode === UDT_MODES.PRACTICE ? (
+        <UdtMemoryPractice />
+      ) : activeTab === 'udt' ? (
         <div className="space-y-6">
           {/* Official KaTeX Formula Reference Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
