@@ -580,9 +580,9 @@ end.`,
         trap: 'Un string sin longitud explícita ocupa 256 B (255 caracteres + 1 byte de longitud) y el rango 5..20 tiene 16 elementos (20 - 5 + 1), no 15.'
       },
       dynamic: {
-        expected: 2926,
-        question: 'Calculá el total de memoria dinámica (Heap) en bytes reservada en el primer for, antes de los dispose.',
-        summary: 'El primer for (5..15) ejecuta 11 iteraciones de new(v[i]) sobre info (266 B), reservando 2926 B en el Heap.',
+        expected: 1330,
+        question: 'Calculá la memoria dinámica (Heap) en bytes que queda ocupada al finalizar el programa (en el caso sin crash donde se ejecutan todos los dispose).',
+        summary: 'El primer for (5..15) reserva 11 × 266 = 2926 B y el segundo for (5..10) libera 6 × 266 = 1596 B: al finalizar quedan 1330 B.',
         breakdown: [
           {
             item: 'Primer for (i := 5 to 15) — new(v[i])',
@@ -591,19 +591,19 @@ end.`,
             kind: 'alloc'
           },
           {
-            item: 'Nota sobre v[i] := nil',
-            calc: 'Si e.nota MOD 3 = 0, asignar nil NO libera memoria (genera fuga en Heap)',
-            result: '0 B liberados',
-            kind: 'leak'
+            item: 'Segundo for (j := 5 to 10) — dispose(v[j])',
+            calc: '(10 - 5 + 1) = 6 iteraciones × -266 B liberados (si ningún v[j] es nil)',
+            result: -1596,
+            kind: 'free'
           },
           {
-            item: 'Nota sobre segundo for (j := 5 to 10) — dispose(v[j])',
-            calc: '6 vueltas: si algún v[j] es nil detona RTE 204; sin crash liberaría 6 × 266 = 1596 B y quedarían 1330 B',
-            result: '2926 B reservados',
-            kind: 'note'
+            item: 'TOTAL MEMORIA DINÁMICA AL FINALIZAR',
+            calc: '2926 - 1596',
+            result: 1330,
+            kind: 'total'
           }
         ],
-        trap: 'v[i] := nil no libera los 266 B en Heap (fuga), y en el segundo for un dispose(nil) detona Run-Time Error 204 (RTE 204); sin crash liberaría 6 × 266 = 1596 B quedando 1330 B.'
+        trap: 'Si alguna nota fue múltiplo de 3, v[i] := nil no libera memoria (fuga) y luego dispose(v[j]) sobre nil detona RTE 204; en el caso normal sin crash se liberan 6 × 266 = 1596 B y quedan 1330 B.'
       },
       ut: {
         expected: 121,

@@ -94,7 +94,7 @@ test('Datos limpios (udtPracticeData.js) - 4 ejercicios con respuestas exactas, 
     'mayo-2025': { static: 95, dynamic: 158, ut: 74 },
     'octubre-2025': { static: 110, dynamic: 266, ut: 126 },
     'diciembre-2025': { static: 147, dynamic: 914, ut: 208 },
-    'febrero-2024': { static: 342, dynamic: 2926, ut: 121 }
+    'febrero-2024': { static: 342, dynamic: 1330, ut: 121 }
   };
 
   assert.equal(UDT_PRACTICE_EXERCISES.length, 4);
@@ -730,7 +730,7 @@ test('AC1/AC2 (UI) - Renderiza estados de fallo (desglose + trampa + botones), f
   assert.match(reviewedHtml, /ejercicio3\.pas/);
   assert.match(reviewedHtml, /revisado/i);
   assert.match(reviewedHtml, /342 B/);
-  assert.match(reviewedHtml, /2926 B/);
+  assert.match(reviewedHtml, /1330 B/);
   assert.match(reviewedHtml, /121 UT/);
 
   // 5) Acordeón de trampas desplegado -> muestra las 7 trampas numeradas
